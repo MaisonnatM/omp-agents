@@ -12,6 +12,9 @@
   For the source control settings, changes to different repositories, or to different settings, merge.
   For workspaces, changes to different entries merge: a workspace each machine added arrives on both.
   A second sync with nothing changed changes nothing and makes no commit.
+  After your first sync on a remote, the dashboard that runs your routines syncs on its own every 10 minutes, and soon after it starts; clear **Remote** to stop it.
+  It never picks a side for you: a conflict stays as it was on both sides, with one notice in [Notifications](notifications.md), until you choose here or another machine settles it.
+  A sync on its own that would delete more than 20 files from the remote changes nothing and says so there too; **Sync** goes ahead with it.
   Under the button, **Last sync** says when it ran, counts the files it received and sent, each count opening its list, and lists the files it left on this machine.
 - A file changed differently here and on the remote since the last sync is a conflict: the sync changes nothing on either side and lists each such file.
   The first sync of a machine that already has a file the remote has too, with different text, is a conflict as well.

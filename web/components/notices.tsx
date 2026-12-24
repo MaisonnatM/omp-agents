@@ -88,6 +88,7 @@ function originOf(notice: Notice): { logo: ReactNode; label: string } {
 		case "rebase-stopped":
 		case "private-deleting":
 		case "set-aside":
+		case "sync":
 			return { logo: <IconExclamationCircle className={cn(mark, "text-warning-foreground")} />, label: "omp-agents" };
 		case "project-done":
 			return { logo: <IconFlag1 className={cn(mark, "text-muted-foreground")} />, label: "omp-agents" };

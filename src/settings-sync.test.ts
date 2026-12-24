@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { canonicalJson } from "./json";
@@ -242,9 +242,10 @@ function machine(root: string, remote: string) {
 	};
 	const changed = new Set<ListKind>();
 	const places = { omp, home, stores: syncStores(files, home, list => changed.add(list)) };
-	const sync = new SettingsSync(config("settings-sync.json"), join(root, "data", "settings-sync.git"), places);
+	const clock = { now: Date.parse("2026-01-01T00:00:00Z") };
+	const sync = new SettingsSync(config("settings-sync.json"), join(root, "data", "settings-sync.git"), places, { now: () => clock.now });
 	sync.configure({ remote, branch: "main", excluded: [] });
-	return { home, omp, ...files, changed, places, sync };
+	return { home, omp, ...files, changed, places, sync, clock };
 }
 
 /** Two machines on one new remote. */
@@ -304,6 +305,83 @@ describe("SettingsSync", () => {
 		expect(readFileSync(agentsMd(b), "utf8")).toBe("From A.\n");
 		expect(existsSync(join(b.omp, "skills", "alpha"))).toBe(false);
 		expect(existsSync(join(b.omp, "skills"))).toBe(true);
+	});
+
+	describe("on its own", () => {
+		const TEN_MINUTES = 10 * 60_000;
+
+		test("sends nothing before the user's first sync, then carries a change to the other machine every 10 minutes", async () => {
+			const { a, b } = await pair();
+			put(join(a.omp, "AGENTS.md"), "One.\n");
+			expect(a.sync.tick()).toBeNull();
+			await a.sync.sync();
+			await b.sync.sync();
+
+			put(join(a.omp, "AGENTS.md"), "Two.\n");
+			a.clock.now += TEN_MINUTES - 1;
+			expect(a.sync.tick()).toBeNull();
+			a.clock.now += 1;
+			b.clock.now += TEN_MINUTES;
+			expect((await a.sync.tick())?.last).toMatchObject({ kind: "synced", sent: ["omp/AGENTS.md"] });
+			expect((await b.sync.tick())?.last).toMatchObject({ kind: "synced", received: ["omp/AGENTS.md"] });
+			expect(readFileSync(join(b.omp, "AGENTS.md"), "utf8")).toBe("Two.\n");
+		});
+
+		test("overwrites neither side of a conflict, and goes on by itself once another machine settled it", async () => {
+			const { remote, a, b } = await pair();
+			await a.sync.sync();
+			await b.sync.sync();
+			put(join(a.omp, "AGENTS.md"), "From A.\n");
+			put(join(b.omp, "AGENTS.md"), "From B.\n");
+			await a.sync.sync();
+			for (let round = 0; round < 2; round++) {
+				b.clock.now += TEN_MINUTES;
+				await b.sync.tick();
+				expect(b.sync.problem).toEqual({ problem: "conflict", paths: ["omp/AGENTS.md"] });
+				expect(readFileSync(join(b.omp, "AGENTS.md"), "utf8")).toBe("From B.\n");
+				expect(await runChecked(["git", "--git-dir", remote, "show", "main:omp/AGENTS.md"])).toBe("From A.\n");
+			}
+
+			put(join(a.omp, "AGENTS.md"), "From B.\n");
+			await a.sync.sync();
+			b.clock.now += TEN_MINUTES;
+			expect((await b.sync.tick())?.last).toMatchObject({ kind: "synced" });
+			expect(b.sync.problem).toBeNull();
+		});
+
+		test("holds a sync that would delete more than 20 files from the remote until the user syncs", async () => {
+			const { remote, a } = await pair();
+			const skills = async (): Promise<number> => (await runChecked(["git", "--git-dir", remote, "ls-tree", "-r", "--name-only", "main", "omp/skills/"])).split("\n").filter(Boolean).length;
+			for (let n = 0; n < 21; n++) put(join(a.omp, "skills", `s${n}`, "SKILL.md"), "# S\n");
+			await a.sync.sync();
+			rmSync(join(a.omp, "skills"), { recursive: true });
+			a.clock.now += TEN_MINUTES;
+			await a.sync.tick();
+			expect(a.sync.problem).toEqual({ problem: "held", deletes: 21 });
+			expect(await skills()).toBe(21);
+			expect((await a.sync.sync()).last).toMatchObject({ kind: "synced" });
+			expect(await skills()).toBe(0);
+			expect(a.sync.problem).toBeNull();
+		});
+
+		test("tells of failures only once they last, and forgets them at the next sync that works", async () => {
+			const { remote, a } = await pair();
+			await a.sync.sync();
+			renameSync(remote, `${remote}.away`);
+			for (let n = 0; n < 35; n++) {
+				a.clock.now += TEN_MINUTES;
+				await a.sync.tick();
+			}
+			expect(a.sync.answer().last?.kind).toBe("failed");
+			expect(a.sync.problem).toBeNull();
+			a.clock.now += TEN_MINUTES;
+			await a.sync.tick();
+			expect(a.sync.problem).toMatchObject({ problem: "failed" });
+			renameSync(`${remote}.away`, remote);
+			a.clock.now += TEN_MINUTES;
+			await a.sync.tick();
+			expect(a.sync.problem).toBeNull();
+		});
 	});
 
 	test("leaves an item the user turned off as it is on both sides", async () => {

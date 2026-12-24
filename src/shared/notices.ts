@@ -1,13 +1,15 @@
 /**
  * What the bell lists: a newer omp, routed model, or omp-agents build, a pull request whose next move is yours, a Slack message that
  * waits on you, a provider that stopped serving (a used-up plan window or prepaid credits that ran out), the dashboard
- * sessions that stopped mid-turn, the routine runs that errored, and the projects whose plan is done that asked for it.
+ * sessions that stopped mid-turn, the routine runs that errored, the projects whose plan is done that asked for it, and
+ * a settings sync that waits on you.
  */
 import type { ErroredRun } from "../routine-health";
 import type { DashboardCommits, DashboardFailed } from "./dashboard-update";
 import type { PullRequestSummary } from "./github";
 import type { RebaseStop } from "./keep-rebased";
 import type { YourMove } from "./moves";
+import type { SyncProblem } from "./settings-sync";
 
 export interface NamedModel {
 	id: string;
@@ -144,6 +146,9 @@ export interface ProjectDone {
 
 export type ProjectDoneSubject = { kind: "project-done" } & ProjectDone;
 
+/** Settings sync waits on you: files to choose a side for, a sync held for its many deletions, or syncs that keep failing. */
+export type SyncSubject = { kind: "sync" } & SyncProblem;
+
 export type NoticeSubject =
 	| UpdateSubject
 	| AgentModelSubject
@@ -156,7 +161,8 @@ export type NoticeSubject =
 	| RebaseStoppedSubject
 	| PrivateDeletingSubject
 	| SetAsideSubject
-	| ProjectDoneSubject;
+	| ProjectDoneSubject
+	| SyncSubject;
 
 export type NoticeKind = NoticeSubject["kind"];
 
@@ -179,6 +185,7 @@ export type Notice = { id: string; at: number; seen: boolean; read: boolean } & 
 	| PrivateDeletingSubject
 	| SetAsideSubject
 	| ProjectDoneSubject
+	| SyncSubject
 );
 
 /** `update` installs the release, rewrites the routing, or pulls omp-agents and restarts it; `seen` stops its toast; `read` takes it out of the unread count; `clear` hides it until its state changes; `restore` lists a cleared one again. */

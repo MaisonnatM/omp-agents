@@ -2,6 +2,7 @@ import { IconArrowRight, IconArrowRotateCounterClockwise, IconExclamationTriangl
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
+	AUTO_SYNC_MINUTES,
 	DEFAULT_SYNC_REPO,
 	DEFAULT_SYNC_SETTINGS,
 	missingGithubRepo,
@@ -139,6 +140,15 @@ function LastSync({ last }: { last: SyncOutcome | null }) {
 			);
 		case "conflict":
 			return null;
+		case "held":
+			return (
+				<div className="space-y-1">
+					<p role="alert" className="text-xs">
+						Paused {ago(last.at)}: this sync would delete {last.deletes.length} files from the remote, and so from your other machines. Press Sync to go ahead.
+					</p>
+					<Paths verb="Would delete" paths={last.deletes} />
+				</div>
+			);
 		case "synced":
 			return (
 				<div className="space-y-1">
@@ -225,7 +235,7 @@ export function SyncTab({ active }: { active: boolean }) {
 			</Section>
 			<Section
 				title="Last sync"
-				meta="Fetches the remote, merges each file with this machine's against the last sync, sends what changed here, and writes what changed there."
+				meta={`Fetches the remote, merges each file with this machine's against the last sync, sends what changed here, and writes what changed there. After your first sync, it runs on its own every ${AUTO_SYNC_MINUTES} minutes.`}
 				actions={
 					<Button variant="secondary" size="compact" leadingIcon={IconArrowRotateCounterClockwise} loading={pending === "sync"} disabled={!answer || pending !== null || settings.remote === ""} onClick={() => sync({})}>
 						Sync

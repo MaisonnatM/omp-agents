@@ -1,7 +1,8 @@
 /**
  * Settings › Sync on the server: reads the portable files of {@link SYNC_ITEMS} on this machine, merges them three ways
- * with the remote's against the last commit this machine applied, pushes the result, and writes what changed here. It
- * can also point sync at a private GitHub repository, which `ensurePrivateRepo` in `github.ts` creates through `gh`.
+ * with the remote's against the last commit this machine applied, pushes the result, and writes what changed here. Once
+ * the user ran a first sync, the minute tick runs the next ones on its own. It can also point sync at a private GitHub
+ * repository, which `ensurePrivateRepo` in `github.ts` creates through `gh`.
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -19,7 +20,7 @@ import { type CarriedProject, parseProjects, portableProjects, withProjects } fr
 import type { ProjectChange, ProjectList } from "./shared/projects";
 import type { PagePreferences } from "./shared/preferences";
 import type { ProcessSettings } from "./shared/processes";
-import { DEFAULT_SYNC_SETTINGS, isSyncItemId, isSyncOutcome, neverSynced, parseSyncSettings, SYNC_ITEMS, type SyncAnswer, type SyncConflict, type SyncItem, type SyncOutcome, type SyncSettings, type SyncSide, type SyncSkip, type SyncStoreId } from "./shared/settings-sync";
+import { AUTO_SYNC_MINUTES, DEFAULT_SYNC_SETTINGS, isSyncItemId, isSyncOutcome, MAX_AUTO_DELETES, neverSynced, parseSyncSettings, SYNC_ITEMS, type SyncAnswer, type SyncConflict, type SyncItem, type SyncOutcome, type SyncProblem, type SyncSettings, type SyncSide, type SyncSkip, type SyncStoreId } from "./shared/settings-sync";
 import type { SourceControlSettings } from "./shared/source-control";
 import { displayPathIn, type WorkspaceList } from "./shared/workspaces";
 import { parseSourceControlSettings, type SourceControl } from "./source-control";
@@ -515,6 +516,17 @@ export async function applyLocal(items: readonly SyncItem[], changes: ReadonlyMa
 interface SyncState {
 	settings: SyncSettings;
 	last: SyncOutcome | null;
+	/** How many syncs in a row failed. */
+	failures: number;
+}
+
+/** How many syncs in a row fail before the user hears of it, about six hours awake: a computer often starts or sleeps offline. */
+const FAILURES_TO_TELL = 36;
+
+/** What tells `SettingsSync` the time, and who hears that its settings or last outcome changed. */
+interface SyncHooks {
+	changed(): void;
+	now(): number;
 }
 
 /** Whether `next` points sync at another remote or branch than `before`, so an outcome about `before` says nothing about it. */
@@ -529,7 +541,7 @@ function parseState(value: unknown): SyncState | null {
 	const { excluded } = value.settings;
 	const settings = parseSyncSettings({ ...value.settings, excluded: Array.isArray(excluded) ? excluded.map(id => (id === "bots" ? "routines" : id)).filter(isSyncItemId) : excluded });
 	if (!("ok" in settings)) return null;
-	return { settings: settings.ok, last: isSyncOutcome(value.last) ? value.last : null };
+	return { settings: settings.ok, last: isSyncOutcome(value.last) ? value.last : null, failures: isSafeInteger(value.failures) ? value.failures : 0 };
 }
 
 /** Settings sync: its settings and last outcome, kept in `settings-sync.json`, and one sync at a time. */
@@ -537,14 +549,37 @@ export class SettingsSync {
 	readonly #file: JsonFile<SyncState>;
 	readonly #repo: SyncRepo;
 	readonly #places: SyncPlaces;
+	readonly #hooks: SyncHooks;
 	readonly #lane = new SerialLane();
 	#state: SyncState;
+	/** When the last sync started. */
+	#triedAt = Number.NEGATIVE_INFINITY;
 
-	constructor(file: string, repoDir: string, places: SyncPlaces) {
+	constructor(file: string, repoDir: string, places: SyncPlaces, hooks: Partial<SyncHooks> = {}) {
 		this.#file = new JsonFile(file, { parse: parseState, holds: "the settings sync settings", onInvalid: "aside", indent: "\t", mode: 0o600 });
-		this.#state = this.#file.load() ?? { settings: DEFAULT_SYNC_SETTINGS, last: null };
+		this.#state = this.#file.load() ?? { settings: DEFAULT_SYNC_SETTINGS, last: null, failures: 0 };
 		this.#repo = new SyncRepo(repoDir);
 		this.#places = places;
+		this.#hooks = { changed: () => {}, now: Date.now, ...hooks };
+	}
+
+	/** What of sync waits on the user, or `null`. */
+	get problem(): SyncProblem | null {
+		const { last, failures } = this.#state;
+		if (last?.kind === "conflict") return { problem: "conflict", paths: last.conflicts.map(conflict => conflict.path) };
+		if (last?.kind === "held") return { problem: "held", deletes: last.deletes.length };
+		if (last?.kind === "failed" && failures >= FAILURES_TO_TELL) return { problem: "failed", error: last.error };
+		return null;
+	}
+
+	/**
+	 * A minute passed on the server that owns the unattended work: starts a sync when none ran for {@link AUTO_SYNC_MINUTES}
+	 * and none runs, and returns it. The first sync on a remote is the user's, so naming one sends nothing yet. A conflict
+	 * is looked at again each time, since another machine may have settled it, and changes nothing until then.
+	 */
+	tick(): Promise<SyncAnswer> | null {
+		if (this.#state.last === null || this.#lane.busy || this.#hooks.now() - this.#triedAt < AUTO_SYNC_MINUTES * 60_000) return null;
+		return this.#sync({}, true);
 	}
 
 	answer(): SyncAnswer {
@@ -553,7 +588,7 @@ export class SettingsSync {
 
 	/** Saves `settings`; another remote or branch drops the last outcome, which was about the old one, and the outcome of a sync under way. */
 	configure(settings: SyncSettings): SyncAnswer {
-		this.#save({ settings, last: movedFrom(this.#state.settings, settings) ? null : this.#state.last });
+		this.#save(movedFrom(this.#state.settings, settings) ? { settings, last: null, failures: 0 } : { ...this.#state, settings });
 		return this.answer();
 	}
 
@@ -561,18 +596,23 @@ export class SettingsSync {
 	async createRemote(name: string): Promise<SyncAnswer> {
 		return this.#lane.run(async () => {
 			const remote = await ensurePrivateRepo(name);
-			this.#save({ settings: { ...this.#state.settings, remote }, last: null });
+			this.#save({ settings: { ...this.#state.settings, remote }, last: null, failures: 0 });
 			return this.answer();
 		});
 	}
 
 	/** Runs one sync after any under way; `choices` settles the conflicts the last one found. */
 	sync(choices: Readonly<Record<string, SyncSide>> = {}): Promise<SyncAnswer> {
+		return this.#sync(choices, false);
+	}
+
+	#sync(choices: Readonly<Record<string, SyncSide>>, unattended: boolean): Promise<SyncAnswer> {
 		return this.#lane.run(async () => {
-			const at = Date.now();
+			const at = this.#hooks.now();
+			this.#triedAt = at;
 			const { settings } = this.#state;
-			const last = await this.#run(settings, choices).catch((err: unknown): SyncOutcome => ({ kind: "failed", at, error: errorText(err) }));
-			if (!movedFrom(settings, this.#state.settings)) this.#save({ ...this.#state, last });
+			const last = await this.#run(settings, choices, unattended).catch((err: unknown): SyncOutcome => ({ kind: "failed", at, error: errorText(err) }));
+			if (!movedFrom(settings, this.#state.settings)) this.#save({ ...this.#state, last, failures: last.kind === "failed" ? this.#state.failures + 1 : 0 });
 			return this.answer();
 		});
 	}
@@ -580,9 +620,10 @@ export class SettingsSync {
 	#save(state: SyncState): void {
 		this.#state = state;
 		this.#file.save(state);
+		this.#hooks.changed();
 	}
 
-	async #run(settings: SyncSettings, choices: Readonly<Record<string, SyncSide>>): Promise<SyncOutcome> {
+	async #run(settings: SyncSettings, choices: Readonly<Record<string, SyncSide>>, unattended: boolean): Promise<SyncOutcome> {
 		const { remote, branch, excluded } = settings;
 		if (remote === "") throw new Error("Name a Git remote first");
 		const items = SYNC_ITEMS.filter(item => !excluded.includes(item.id));
@@ -601,9 +642,13 @@ export class SettingsSync {
 		if (process.platform === "win32") {
 			for (const [path, file] of local.files) local.files.set(path, { ...file, executable: (base.get(path) ?? remoteFiles.get(path))?.executable ?? false });
 		}
-		const at = Date.now();
+		const at = this.#hooks.now();
 		const plan = planSync({ items, base, local: local.files, remote: remoteFiles, skipped: local.skipped.map(skip => skip.path), choices });
 		if (plan.conflicts) return { kind: "conflict", at, conflicts: plan.conflicts, skipped: local.skipped };
+		if (unattended) {
+			const deletes = [...plan.toRemote].flatMap(([path, file]) => (file === null ? [path] : []));
+			if (deletes.length > MAX_AUTO_DELETES) return { kind: "held", at, deletes };
+		}
 		// A merged list may not be in the form its store keeps, such as projects in their order, so each side gets that form.
 		for (const path of new Set([...plan.toLocal.keys(), ...plan.toRemote.keys()])) {
 			const item = itemOf(items, path);

@@ -25,6 +25,8 @@
     - **omp-agents update: N new commits on main**, when the server runs from a git checkout and its branch on origin holds commits past the one it runs.
       One notice stands for the running build, so more commits raise its count rather than toast again.
       The packaged app updates through **omp agents › Check for Updates…** instead.
+    - A [settings sync](settings-sync.md) that waits on you: **Sync needs your choice** when files changed both here and on another machine, **Sync is paused** when it would delete more than 20 files from your other machines, and **Sync keeps failing** after 36 failures in a row, about six hours.
+      Selecting it opens **Settings › Sync**, and it goes at the next sync that works.
   - **Providers**: a provider that stopped serving, checked after each `omp usage` run, every minute while a page is open.
     - A plan window that `omp usage` reports used up, such as Cursor's `Other Models`, with when it resets and how many reset credits the plan holds.
       The notice goes once the window resets.

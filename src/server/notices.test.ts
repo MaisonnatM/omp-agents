@@ -9,10 +9,11 @@ import type { AgentState } from "../shared/moves";
 import type { FailedUpdate } from "../shared/dashboard-update";
 import type { CreditsSubject, ModelUpdate, Notice } from "../shared/notices";
 import type { Project } from "../shared/projects";
+import type { SyncProblem } from "../shared/settings-sync";
 import type { SlackFound } from "../slack-messages";
 import { InterruptedSessions } from "./interrupted";
 import type { ErroredRun } from "../routine-health";
-import { ACTIVITY_KINDS, DASHBOARD_KINDS, doneProjectsOf, HEALTH_KINDS, Notices, type NoticeSources, PROJECT_DONE_KINDS, PROVIDER_KINDS, STOPPED_KINDS, UPDATE_KINDS } from "./notices";
+import { ACTIVITY_KINDS, DASHBOARD_KINDS, doneProjectsOf, HEALTH_KINDS, Notices, type NoticeSources, PROJECT_DONE_KINDS, PROVIDER_KINDS, STOPPED_KINDS, SYNC_KINDS, UPDATE_KINDS } from "./notices";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -62,6 +63,7 @@ const pr = (number: number, fields: Partial<PullRequestSummary> = {}): PullReque
 });
 
 interface State {
+	sync?: SyncProblem;
 	latest: string | null;
 	installed: string;
 	models: ModelUpdate[];
@@ -141,6 +143,7 @@ function sources(state: State): NoticeSources {
 		privateDeletes: () => [],
 		setAsides: () => [],
 		doneProjects: () => doneProjectsOf(state.projects ?? []),
+		syncProblem: () => state.sync ?? null,
 		now: () => state.now ?? 0,
 	};
 }
@@ -508,6 +511,26 @@ describe("Notices", () => {
 
 		state.erroredRuns = [];
 		await notices.check(HEALTH_KINDS);
+		expect(notices.list).toEqual([]);
+	});
+
+	test("a sync conflict is one notice however many syncs find it, news again for other files, and gone once settled", async () => {
+		const state: State = { latest: null, installed: "18.8.0", models: [], now: MINUTE, sync: { problem: "conflict", paths: ["omp/AGENTS.md"] } };
+		const notices = new Notices(noticesPath(), sources(state), () => {});
+		await notices.check(SYNC_KINDS);
+		const [first] = notices.list;
+		expect(first).toMatchObject({ kind: "sync", problem: "conflict", at: MINUTE, seen: false });
+		await notices.apply([first!.id], "seen");
+		state.now = 11 * MINUTE;
+		await notices.check(SYNC_KINDS);
+		expect(notices.list).toEqual([{ ...first!, seen: true }]);
+
+		state.sync = { problem: "conflict", paths: ["omp/AGENTS.md", "omp/config.yml"] };
+		await notices.check(SYNC_KINDS);
+		expect(notices.list.map(({ seen }) => seen)).toEqual([false]);
+
+		state.sync = undefined;
+		await notices.check(SYNC_KINDS);
 		expect(notices.list).toEqual([]);
 	});
 
