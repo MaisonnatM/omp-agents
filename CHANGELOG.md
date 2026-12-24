@@ -3,6 +3,13 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-24
+- Settings, Files now lists the starter kit files you edited that are missing lines from the latest kit, and shows you those lines.
+- Fixed: agents can now open another project's memory when its folder is written starting with ~.
+- Fixed: the Artifacts tab now also shows an artifact the agent saved from inside a code cell, when the cell printed the save's result.
+- When a provider's connection drops and ends a turn, the session now continues about 10 seconds later instead of after a minute or more.
+- The Check out menu is gone from a pull request's header; the command that checks it out is still there to copy.
+
 ## 2026-12-23
 - Behind the scenes: tested with omp 19.8.12, with our own fixes to omp carried over to it.
 - You can now answer a session's question while you look at its images large: the question shows under the image, and what you picked or typed stays when you close it.

@@ -20,6 +20,7 @@
   A server you run with `bun start` in a terminal does neither.
 - When omp updated itself, and omp-agents has its own fixes for that omp version, the dashboard installs the matching omp package with those fixes in the background; sessions you start or resume after that run it, and the running ones are left alone.
   It waits while the computer is short on memory or busy, and a failed try waits for the next start of the server.
+- Settings › **Files** lists each starter kit file you edited that lacks lines of the kit's version, under **Starter kit lines you don't have**; open one to see those lines and copy the ones you want into your file.
 - Changes to `desktop/` load only when the desktop app starts again.
 - Settings › **What's new** lists what changed in the build you run, in everyday words, newest day first: the lines of the repository's `CHANGELOG.md`, which every change to `main` adds to.
   **Not loaded yet**, at its top, lists the lines in the `CHANGELOG.md` of the branch's origin, as last fetched, that the running build lacks, with **Update dashboard**.

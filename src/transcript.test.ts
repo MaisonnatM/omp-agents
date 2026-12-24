@@ -43,6 +43,43 @@ describe("Transcript", () => {
 		expect(failedOnDisk.items()[0]).not.toHaveProperty("artifact");
 	});
 
+	describe("artifacts saved from an eval cell", () => {
+		const save = (file: string, savedAt: number) => ({ file, title: "Page", note: null, kind: "html", sha256: "a".repeat(64), bytes: 12, savedAt });
+		const reply = "Saved Page. The user sees it in the Artifacts tab.";
+		const saved = { op: "artifact", chars: reply.length };
+		const printed = (details: unknown) => ({ text: "{'text': …}", view: { kind: "json", value: { text: reply, details } } });
+		const cell = (statusEvents: unknown[], views?: unknown[]) => ({ index: 0, code: "print(await tool.artifact(...))", status: "complete", statusEvents, views });
+		const result = (...cells: unknown[]) => ({ type: "message", id: "e1", message: { role: "toolResult", timestamp: 200, toolCallId: "c", toolName: "eval", isError: false, details: { cells } } });
+		const savesIn = (entry: unknown) => {
+			const t = new Transcript();
+			t.applyEntry(entry);
+			return t.items().flatMap(item => (item.kind === "tool" && item.artifact ? [item.artifact.file] : []));
+		};
+
+		test("each save shows once, live and from disk", () => {
+			const entry = result(cell([saved, { op: "run", code: 0 }, saved], [printed(save("a.html", 1)), printed(save("a.html", 1)), printed(save("b.html", 2))]));
+			expect(savesIn(entry)).toEqual(["a.html", "b.html"]);
+
+			const live = new Transcript();
+			live.applyEvent({ type: "tool_execution_end", toolCallId: "c", toolName: "eval", isError: false, result: { details: entry.message.details } });
+			expect(live.items()).toMatchObject([{ name: "eval" }, { name: "artifact", summary: "Page", status: "ok", artifact: { file: "a.html" } }, { artifact: { file: "b.html" } }]);
+			expect(live.applyEntry(entry)).toEqual([]);
+		});
+
+		test("a cell that finished in the background shows its save", () => {
+			const { details } = result(cell([saved], [printed(save("a.html", 1))])).message;
+			expect(savesIn({ type: "custom", id: "e2", customType: "job_result", data: { toolCallId: "c", toolName: "eval", result: { details } } })).toEqual(["a.html"]);
+		});
+
+		test("a failed save, or a printed record the cell did not save, shows nothing", () => {
+			const view = printed(save("a.html", 1));
+			expect(savesIn(result(cell([{ ...saved, hasError: true, error: "The file must stay under local://." }], [view])))).toEqual([]);
+			expect(savesIn(result(cell([{ op: "artifact", error: "Invalid arguments" }], [view])))).toEqual([]);
+			expect(savesIn(result(cell([{ op: "read", chars: reply.length }], [view])))).toEqual([]);
+			expect(savesIn(result(cell([saved])))).toEqual([]);
+		});
+	});
+
 	test("a streamed reply is replaced in place by its file entry, and later events cannot undo it", () => {
 		const t = new Transcript();
 		t.applyEntry({ type: "message", id: "e1", message: { role: "user", timestamp: 100, content: "say pong" } });

@@ -11,10 +11,20 @@ export interface PstackStatus {
 	skills: number;
 }
 
+/** A starter kit file you edited, which updates leave alone, and the kit's lines it lacks. */
+export interface EditedKitFile {
+	/** Where it is, with the home directory as `~`. */
+	path: string;
+	/** In the kit's order, blank lines left out. */
+	missing: string[];
+}
+
 /** A non-forced installer plan. Customized files and settings count as present. */
 export interface StarterKitStatus {
 	pending: number;
 	kept: number;
 	total: number;
+	/** The files you edited that lack lines of the kit's version. */
+	edited: EditedKitFile[];
 	pstack: PstackStatus;
 }

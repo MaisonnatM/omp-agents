@@ -22,7 +22,7 @@ test("the rail starts inside the folder holding every file, and a skill's descri
 		{ kind: "skill", scope: "user", path: "/home/me/.omp/agent/skills/ship/SKILL.md", pathDisplay: "~/.omp/agent/skills/ship/SKILL.md", body: read("---\nname: ship\ndescription: Ship a change\n---\n# Ship\n") },
 		{ kind: "skill", scope: "user", path: "/home/me/.agents/skills/teach/SKILL.md", pathDisplay: "~/.agents/skills/teach/SKILL.md", body: read("# Teach\n") },
 	];
-	const html = renderToStaticMarkup(<Files files={files} editing={editing} selected={files[1]!.path} onSelect={() => {}} />);
+	const html = renderToStaticMarkup(<Files files={files} editing={editing} selected={files[1]!.path} onSelect={() => {}} active={false} />);
 	const rail = html.slice(html.indexOf('<nav aria-label="omp files"'), html.indexOf("</nav>"));
 	expect(rail).not.toContain(">~<");
 	expect(rail).toContain(">.omp/agent<");

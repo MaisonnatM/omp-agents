@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { resolve } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { BODY_MAX, LINE_MAX, MEMORY_KINDS, SLUG_MAX } from "./project-memory/contract";
@@ -46,7 +47,7 @@ export default function projectMemory(pi: ExtensionAPI) {
 			const read = parsed.data.read === "" ? undefined : parsed.data.read;
 			const ops = parsed.data.ops?.length ? parsed.data.ops : undefined;
 			if (read !== undefined && ops !== undefined) return text("Pass either read or ops, not both.", true);
-			const folder = repo === undefined ? ctx.cwd : resolve(ctx.cwd, repo);
+			const folder = repo === undefined ? ctx.cwd : resolve(ctx.cwd, repo.replace(/^~(?=\/|$)/, () => homedir()));
 			const place = placeOf(folder);
 			if (!place) return text(`Project memory needs a git repository, and ${folder} is not in one.`, true);
 			const { commonDir } = place.root;

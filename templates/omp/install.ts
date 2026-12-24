@@ -264,7 +264,8 @@ function layerFiles(root: string): KitFile[] {
 		.map(rel => ({ rel, text: readFileSync(join(root, rel), "utf8") }));
 }
 
-export type FileStep = KitFile & { dest: string; action: Action };
+/** `current` is the text you have at `dest`, `undefined` when you have no such file. */
+export type FileStep = KitFile & { dest: string; current: string | undefined; action: Action };
 
 /** A file an earlier kit shipped, as the record or the kit's history holds, that neither `agent/` nor `maintainer/` ships now. */
 export interface ObsoleteFile {
@@ -346,7 +347,7 @@ export function planKitFiles(kit: string, agentDir: string, { force = false, mai
 		const dest = join(agentDir, file.rel);
 		const current = existsSync(dest) ? readFileSync(dest, "utf8") : undefined;
 		const replace = force || (current !== undefined && current !== file.text && untouched(file.rel, current));
-		return { ...file, dest, action: planValue(current, file.text, replace) };
+		return { ...file, dest, current, action: planValue(current, file.text, replace) };
 	});
 	const shipped = new Set([...agentLayer, ...maintainerLayer].map(file => file.rel));
 	const shippedBefore = new Set([...Object.keys(record?.files ?? {}), ...history.keys()]);
