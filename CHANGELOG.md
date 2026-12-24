@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-24
+- In a session's Overview tab, a long list such as Files or Subagents now stops at a maximum height and scrolls on its own, so the sections below it stay in reach.
+
 ## 2026-12-23
 - Behind the scenes: tested with omp 19.8.12, with our own fixes to omp carried over to it.
 - You can now answer a session's question while you look at its images large: the question shows under the image, and what you picked or typed stays when you close it.

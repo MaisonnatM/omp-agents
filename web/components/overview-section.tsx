@@ -19,7 +19,7 @@ interface OverviewSectionProps {
 	children: ReactNode;
 }
 
-/** A filled folding header, its title then its count, over the section's body. The whole row folds and lights on hover, except the buttons in `detail`. */
+/** A filled folding header, its title then its count, over the section's body, which scrolls on its own past a maximum height so a long list leaves the next sections in reach. The whole row folds and lights on hover, except the buttons in `detail`. */
 export function OverviewSection({ title, count, detail, open, onToggle, fold, children }: OverviewSectionProps) {
 	return (
 		<Collapsible open={open} onOpenChange={onToggle}>
@@ -37,7 +37,7 @@ export function OverviewSection({ title, count, detail, open, onToggle, fold, ch
 				{detail && <div className="pointer-events-none flex shrink-0 items-center gap-0.5 pr-1.5 text-[11px] tabular-nums [&_button]:pointer-events-auto">{detail}</div>}
 			</div>
 			<CollapsibleContent keepMounted className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
-				{children}
+				<div className="scroll-fade max-h-80 overflow-y-auto">{children}</div>
 			</CollapsibleContent>
 		</Collapsible>
 	);
