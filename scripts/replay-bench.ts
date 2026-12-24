@@ -219,7 +219,7 @@ async function worktreesRun(repo: string): Promise<number> {
 	const inventory = await worktrees.inventory(null);
 	const ms = performance.now() - start;
 	// Its sweep of half-done removals runs in the background; let it finish before the next run.
-	await worktrees.checkout(async () => {});
+	await worktrees.settled();
 	const listed = inventory.repositories[0]?.worktrees.length ?? 0;
 	if (listed !== worktreeCount + 1) throw new Error(`worktrees: listed ${listed}, not ${worktreeCount + 1}. ${JSON.stringify(inventory.errors)}`);
 	return ms;

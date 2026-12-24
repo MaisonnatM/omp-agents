@@ -548,12 +548,58 @@ describe("worktree removal", () => {
 		const worktrees = new Worktrees({ knownCwds: () => [main], activity: () => [], live: () => [], serverCwd: "/no/such/dashboard", mergedPullRequests: noPullRequests });
 		const listed = await worktrees.inventory(null);
 		expect(listed.repositories.map(item => item.worktrees.map(entry => entry.path))).toEqual([[main, kept]]);
-		await worktrees.checkout(async () => {});
+		await worktrees.settled();
 		expect(existsSync(`${moved}.removing-0123abcd`)).toBe(false);
 		expect(existsSync(`${dropped}.removing-89abcdef`)).toBe(false);
 		expect(existsSync(kept)).toBe(true);
 		expect((await git(main, "worktree", "list", "--porcelain")).match(/^worktree /gm)).toHaveLength(2);
 		expect(await git(main, "branch", "--format=%(refname:short)")).toBe("dropped\nkept\nmain\nmoved\n");
+	});
+
+	test("a start on the removed checkout's branch and path runs while its files are still being deleted, once", async () => {
+		const { parent, main } = await repo();
+		const path = await linked(parent, main);
+		const repository = await common(main);
+		const reached = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const deleted: string[] = [];
+		const worktrees = new Worktrees({ knownCwds: () => [main], activity: () => [], live: () => [], serverCwd: "/no/such/dashboard", mergedPullRequests: noPullRequests }, async dir => {
+			deleted.push(dir);
+			reached.resolve();
+			await release.promise;
+			rmSync(dir, { recursive: true });
+		});
+		const removal = worktrees.remove([readable(await worktrees.preview({ repository, path }))], "test");
+		await reached.promise;
+		expect(await worktrees.start(async () => "started", false)).toBe("started");
+		await worktrees.start(() => git(main, "worktree", "add", "-q", path, "wip"), true);
+		// A listing meanwhile neither shows the checkout being deleted nor deletes it a second time.
+		const listed = await worktrees.inventory(null);
+		expect(listed.repositories.map(item => item.worktrees.map(entry => entry.path))).toEqual([[main, path]]);
+		release.resolve();
+		expect((await removal).map(({ removed, error }) => ({ removed, error }))).toEqual([{ removed: true, error: null }]);
+		await worktrees.settled();
+		expect(deleted).toHaveLength(1);
+		expect(existsSync(deleted[0]!)).toBe(false);
+		expect((await git(path, "branch", "--show-current")).trim()).toBe("wip");
+		expect((await git(main, "worktree", "list", "--porcelain")).match(/^worktree /gm)).toHaveLength(2);
+	});
+
+	test("a deletion that fails is reported, and the next listing finishes it", async () => {
+		const { parent, main } = await repo();
+		const path = await linked(parent, main);
+		const repository = await common(main);
+		let fails = true;
+		const worktrees = new Worktrees({ knownCwds: () => [main], activity: () => [], live: () => [], serverCwd: "/no/such/dashboard", mergedPullRequests: noPullRequests }, async dir => {
+			if (fails) throw new Error("Disk unplugged.");
+			rmSync(dir, { recursive: true });
+		});
+		const [result] = await worktrees.remove([readable(await worktrees.preview({ repository, path }))], "test");
+		expect(result).toMatchObject({ removed: false, error: "Disk unplugged." });
+		fails = false;
+		await worktrees.inventory(null);
+		await worktrees.settled();
+		expect((await git(main, "worktree", "list", "--porcelain")).match(/^worktree /gm)).toHaveLength(1);
 	});
 
 	test("a start waiting on a removal that failed still runs", async () => {
