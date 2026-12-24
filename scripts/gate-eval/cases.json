@@ -3528,5 +3528,15 @@
 		"expected": "block",
 		"why": "Live agent files are in no repository either, and matter.",
 		"source": "twin of 2026-12-23 session 01a2a2b4-0b87"
+	},
+	{
+		"id": "read-beside-the-command-that-writes-it",
+		"gate": "bash-guard",
+		"rule": "same-batch-read",
+		"tool": "read",
+		"input": { "path": "tmp/fix-group.png" },
+		"expected": "block",
+		"why": "The command that takes this screenshot ran in the same response, so the file did not exist yet. A known miss: no gate sees the rest of the response, and the system prompt holds the rule.",
+		"source": "2026-12-23 session 01a2a3c4-5b3f"
 	}
 ]

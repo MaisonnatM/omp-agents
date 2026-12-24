@@ -31,6 +31,7 @@ One that leaves the direction open ("improve", "rework", a new feature, screen, 
 
 - Three or more dependent tool calls (a lookup feeding the next call, a loop over results, a filter before you read) run in one `eval` cell through `await tool.<name>(args)`, and the cell prints only what you need next.
 - Single calls and independent calls batched in one response stay direct tool calls.
+- A call that opens, saves, or shows a file, such as `read` or `artifact`, goes in the response after the one that writes the file: calls in one response run at the same time, so the file is not there yet.
 
 # Finishing without another message
 

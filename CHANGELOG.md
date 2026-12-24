@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-24
+- Agents now wait until a picture or a file is written before they open it, so fewer of their steps fail and start over.
 - When the connection to an AI provider stays down for hours, such as overnight, the dashboard now keeps trying your stopped sessions every hour for about 12 hours, instead of giving up after half an hour.
 - Agents now save the last checks of a pull request before they ask you to put it live, so that step is refused less often.
 - Behind the scenes: agents now check a new decision record the same way landing does, so fewer landings are turned back.
