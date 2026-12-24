@@ -95,7 +95,6 @@
 		"web/components/projects/new-project.ts": 1,
 		"web/components/prompt-file-chips.tsx": 1,
 		"web/components/pull-requests/merge-popover.tsx": 1,
-		"web/components/pull-requests/pr-details/checkout-menu.tsx": 1,
 		"web/components/pull-requests/pr-details/checks.tsx": 1,
 		"web/components/pull-requests/pr-details/code-files.tsx": 1,
 		"web/components/pull-requests/pr-details/code-toolbar.tsx": 1,

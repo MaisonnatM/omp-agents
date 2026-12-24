@@ -2,7 +2,6 @@
 import type { ForeignUsage } from "../foreign/usage";
 import type { Integrations } from "../integrations";
 import { startOwnedService } from "../omp/daemons";
-import { checkOutPullRequest } from "../pull-request-checkout";
 import { rebasePullRequest } from "../pull-request-rebase";
 import type { ServedBuild } from "../served-build";
 import type { SettingsSync } from "../settings-sync";
@@ -149,7 +148,6 @@ export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, bu
 			},
 			previewReviewDraft: pr => reviewDrafts.preview(pr),
 			postReviewDraft: (pr, submit) => reviewDrafts.post(pr, submit),
-			checkOutPullRequest: checkout => checkOutPullRequest(checkout, parts.reach.start),
 			rebasePullRequest,
 			keepRebased: () => parts.keepRebased.answer,
 			changeKeepRebased: change => {

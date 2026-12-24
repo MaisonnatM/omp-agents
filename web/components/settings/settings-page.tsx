@@ -51,14 +51,14 @@ const loadAlert = (error: string): ReactNode => (
 );
 
 /** The omp sections' content once settings are read, else why they are empty. */
-function ompPanels(read: ReadState<OmpSettings>, cwd: string | null, editing: Editing, selection: FileSelection): Record<"models" | "agents" | "omp" | "files" | "workflows", ReactNode> {
+function ompPanels(read: ReadState<OmpSettings>, cwd: string | null, editing: Editing, selection: FileSelection, section: SettingsSection): Record<"models" | "agents" | "omp" | "files" | "workflows", ReactNode> {
 	if (read.data === null) {
 		const note = settingsReadNote(read);
 		return { models: note, agents: note, omp: note, files: note, workflows: note };
 	}
 	const { routing, agentSettings, agents: catalog, files, workflows } = read.data;
 	const key = cwd ?? "";
-	const filesPanel = <Files key={key} files={files} editing={editing} selected={selection.path} onSelect={selection.open} />;
+	const filesPanel = <Files key={key} files={files} editing={editing} selected={selection.path} onSelect={selection.open} active={section === "files"} />;
 	const workflowsPanel = <Workflows key={key} workflows={workflows} files={files} editing={editing} />;
 	const { configFile, projectFile } = ompSettingsFiles(files);
 	const agents = <AgentsTab key={key} catalog={catalog} settings={agentSettings} editing={editing} stale={read.error} configFile={configFile} projectFile={projectFile} onOpenFile={selection.open} />;
@@ -121,7 +121,7 @@ export function SettingsPage({
 	}, [section]);
 
 	const panels: Record<SettingsSection, ReactNode> = {
-		...ompPanels(settings, cwd, editing, { path: openFile, open: setOpenFile }),
+		...ompPanels(settings, cwd, editing, { path: openFile, open: setOpenFile }, section),
 		"omp-memory":
 			settings.data === null ? (
 				settingsReadNote(settings)

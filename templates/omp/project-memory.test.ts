@@ -32,9 +32,11 @@ interface Tool {
 }
 
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
-const { default: projectMemory }: { default(pi: object): void } = await import(join(import.meta.dir, "agent/extensions/project-memory.ts"));
+const extensionPath = join(import.meta.dir, "agent/extensions/project-memory.ts");
+const { default: projectMemory }: { default(pi: object): void } = await import(extensionPath);
 // The zod omp hands extensions as `pi.zod`, so the tool's schema is built as omp builds it.
-const zod: unknown = await import(createRequire(join(packageDir, "package.json")).resolve("@oh-my-pi/omptype/zod"));
+const zodPath = createRequire(join(packageDir, "package.json")).resolve("@oh-my-pi/omptype/zod");
+const zod: unknown = await import(zodPath);
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "project-memory-")));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -177,6 +179,24 @@ describe("planOps", () => {
 });
 
 describe("memory store", () => {
+	test("a repo starting with ~ names a folder in the home directory", async () => {
+		const { dir } = world();
+		await session("bbbbbbbb-mine", dir).call({ ops: [add("existing", "fact", "Existing memory.")] });
+		// In a process of its own: Bun's `homedir()` keeps the HOME its process started with.
+		const readFrom = (home: string, repo: string): string => {
+			const script = `
+				const zod = await import(${JSON.stringify(zodPath)});
+				const { default: load } = await import(${JSON.stringify(extensionPath)});
+				let tool;
+				load({ zod, on() {}, registerTool(registered) { tool = registered; } });
+				const result = await tool.execute("call", { repo: ${JSON.stringify(repo)}, read: "existing" }, undefined, undefined, { cwd: ${JSON.stringify(scratch)} });
+				console.log(result.content[0].text);`;
+			return execFileSync(process.execPath, ["-e", script], { encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home } });
+		};
+		expect(readFrom(dirname(dir), "~/repo")).toContain("Existing memory.");
+		expect(readFrom(dir, "~")).toContain("Existing memory.");
+	});
+
 	test("empty optional placeholders list existing memory without writing", async () => {
 		const { dir } = world();
 		const me = session("bbbbbbbb-mine", dir);

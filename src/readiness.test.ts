@@ -2,7 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { linkedPstackSkills } from "./readiness";
+import { blobId, INSTALLED_RECORD, planKitFiles } from "../templates/omp/install";
+import { editedKitFiles, linkedPstackSkills } from "./readiness";
 
 const dirs: string[] = [];
 
@@ -22,6 +23,23 @@ function plugins(): { registry: string; links: string; skill: (name: string, wit
 	};
 	return { registry: join(root, "installed_plugins.json"), links: join(root, "pstack-skills"), skill };
 }
+
+test("only the kit file you edited is listed, with the kit's lines it lacks", () => {
+	const root = mkdtempSync(join(tmpdir(), "omp-agents-readiness-"));
+	dirs.push(root);
+	const kit = join(root, "kit");
+	const agentDir = join(root, "home");
+	mkdirSync(join(kit, "agent"), { recursive: true });
+	mkdirSync(agentDir);
+	const kitText = "# Rules\n\nFirst.\nSecond.\nThird.\n";
+	for (const name of ["edited.md", "reordered.md", "untouched.md"]) writeFileSync(join(kit, "agent", name), kitText);
+	writeFileSync(join(agentDir, "edited.md"), "# Rules\r\n\r\nMine.\r\nSecond.\r\n");
+	writeFileSync(join(agentDir, "reordered.md"), "# Rules\nThird.\nSecond.\nFirst.\nMine.\n");
+	// What the last install wrote, behind the kit since: the next update brings it up to date.
+	writeFileSync(join(agentDir, "untouched.md"), "# Rules\n");
+	writeFileSync(join(agentDir, INSTALLED_RECORD), JSON.stringify({ maintainer: false, files: { "untouched.md": blobId("# Rules\n") } }));
+	expect(editedKitFiles(planKitFiles(kit, agentDir).files)).toEqual([{ path: join(agentDir, "edited.md"), missing: ["First.", "Third."] }]);
+});
 
 test("no pstack-skills directory beside the registry counts no skills", () => {
 	expect(linkedPstackSkills(plugins().registry)).toBe(0);

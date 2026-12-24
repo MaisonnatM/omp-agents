@@ -9,10 +9,11 @@ import { putJson, settingsUrl } from "../../api";
 import { commonDir, fileTree } from "../../changes-model";
 import type { Editable } from "../../editable-read";
 import { formatBytes } from "../../labels";
+import { starterKitStore } from "../../reads";
 import { CodeText, isMarkdownPath, MarkdownDocument } from "../file-text";
 import { FolderRows, useFolders } from "../folder-rows";
 import { SearchField } from "../search-field";
-import { EditBar, type Editing, SaveError, useEditor, writeOrReload } from "./editor";
+import { EditBar, type Editing, ErrorText, SaveError, Section, useEditor, writeOrReload } from "./editor";
 
 /** What the pane says in place of a file it cannot show. */
 const NOTES = {
@@ -268,34 +269,96 @@ function railPaths(files: OmpFile[]): Map<string, string> {
 const descriptionOf = (file: OmpFile): string | null =>
 	(file.kind === "skill" && file.body.state === "read" && file.body.frontmatter?.fields.find(field => field.key === "description")?.value) || null;
 
+/** The starter kit files you edited that lack lines of the kit's version, each opening to those lines; nothing when there are none. */
+function EditedKitFiles({ active }: { active: boolean }) {
+	const { read, error } = starterKitStore.usePolling(null, active);
+	if (!read) return error && <ErrorText>Cannot check the starter kit's files: {error}</ErrorText>;
+	const { edited } = read.data;
+	if (edited.length === 0) return null;
+	return (
+		<Section title="Starter kit lines you don't have" meta="You edited these files, so updates leave them as they are.">
+			<ul className="divide-y divide-border rounded-md border border-border">
+				{edited.map(({ path, missing }) => (
+					<li key={path}>
+						<details className="text-xs">
+							<summary className="cursor-pointer px-3 py-2 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+								<span className="font-mono break-all text-foreground">{path}</span>{" "}
+								<span className="ml-2 whitespace-nowrap tabular-nums">
+									{missing.length} {missing.length === 1 ? "line" : "lines"}
+								</span>
+							</summary>
+							<pre
+								tabIndex={0}
+								aria-label={`Lines ${path} lacks`}
+								className="mx-3 mb-3 max-h-80 overflow-auto rounded bg-muted p-2 break-words whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-ring"
+							>
+								{missing.join("\n")}
+							</pre>
+						</details>
+					</li>
+				))}
+			</ul>
+		</Section>
+	);
+}
+
+/** Saves as {@link settingsFiles} does, then checks the starter kit's files again, since the edit may have added its lines. */
+function kitAwareFiles(editing: Editing): FileSaver<OmpSettings> {
+	const saver = settingsFiles(editing);
+	return {
+		...saver,
+		save: async edit => {
+			const settings = await saver.save(edit);
+			void starterKitStore.refresh();
+			return settings;
+		},
+	};
+}
+
 /**
  * Authored files only: package-owned files are previewed through their owning library.
  * The page holds `selected`, so another section can open a file here; the user's context file opens first.
  */
-export function Files({ files: allFiles, editing, selected, onSelect }: { files: OmpFile[]; editing: Editing; selected: string | null; onSelect: (path: string) => void }) {
+export function Files({
+	files: allFiles,
+	editing,
+	selected,
+	onSelect,
+	active,
+}: {
+	files: OmpFile[];
+	editing: Editing;
+	selected: string | null;
+	onSelect: (path: string) => void;
+	/** Whether the section is on screen, which keeps the starter kit's files checked. */
+	active: boolean;
+}) {
 	const files = useMemo(() => allFiles.filter(file => !file.packaged), [allFiles]);
 	const places = useMemo(() => railPaths(files), [files]);
 	const open = files.find(file => file.path === selected) ?? files.find(file => file.kind === "context") ?? files[0];
 	if (!open) return <p className="text-sm text-muted-foreground">omp found no files.</p>;
 	return (
-		<div className="grid gap-6 md:grid-cols-[15rem_minmax(0,1fr)]">
-			<FileRail
-				label="omp files"
-				filtered
-				files={files}
-				pathOf={file => places.get(file.path)!}
-				describe={descriptionOf}
-				open={open}
-				onSelect={onSelect}
-			>
-				{(file, name) => (
-					<>
-						<span className={cn("truncate", file.body.state !== "read" && "text-muted-foreground")}>{name}</span>
-						{file.body.state === "missing" && <span className="ml-auto shrink-0 text-xs text-muted-foreground">missing</span>}
-					</>
-				)}
-			</FileRail>
-			<FileView key={open.path} file={open} saver={settingsFiles(editing)} />
-		</div>
+		<>
+			<EditedKitFiles active={active} />
+			<div className="grid gap-6 md:grid-cols-[15rem_minmax(0,1fr)]">
+				<FileRail
+					label="omp files"
+					filtered
+					files={files}
+					pathOf={file => places.get(file.path)!}
+					describe={descriptionOf}
+					open={open}
+					onSelect={onSelect}
+				>
+					{(file, name) => (
+						<>
+							<span className={cn("truncate", file.body.state !== "read" && "text-muted-foreground")}>{name}</span>
+							{file.body.state === "missing" && <span className="ml-auto shrink-0 text-xs text-muted-foreground">missing</span>}
+						</>
+					)}
+				</FileRail>
+				<FileView key={open.path} file={open} saver={kitAwareFiles(editing)} />
+			</div>
+		</>
 	);
 }

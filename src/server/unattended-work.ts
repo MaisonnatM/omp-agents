@@ -137,6 +137,9 @@ export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 			return plans;
 		},
 		now: Date.now,
+		sendDue: async (id, at) => {
+			if (ownerHeld()) await scheduledRunner.sendDue(id, at);
+		},
 		onChange: () => broadcasts.pushList("scheduled"),
 	});
 	// Only the server that holds the owner lock steps the queue and takes the minute tick's look, so only it ends sessions after a merge, and only the ones it started.

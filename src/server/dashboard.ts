@@ -626,6 +626,7 @@ export class Dashboard {
 	 */
 	async stop(): Promise<void> {
 		this.#loops.stop();
+		this.#autoContinue.stop();
 		this.#stopMergeQueue();
 		for (const inbox of this.#inboxes) inbox.stop();
 		this.#endInbox.stop();

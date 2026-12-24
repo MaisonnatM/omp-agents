@@ -1,11 +1,13 @@
 /**
  * Picks a dashboard session's work back up after a provider's error ended its turn: schedules a `continue`, as a
  * scheduled send that the scheduled runner delivers, for when a usage limit resets, or after a backoff that grows with
- * each transient connection or provider fault in a row. A turn the session starts first, from any prompt, cancels it,
+ * each transient connection or provider fault in a row; the first such retry goes on a timer of its own, since the
+ * runner's minute tick would be late for it. A turn the session starts first, from any prompt, cancels it,
  * and so does an edited prompt or End session. While `scheduled.json` holds the session's continue, the session is held:
  * it stays on its task for its merge cleanup, across a server restart too, including one while its usage read runs.
  */
 import { randomUUID } from "node:crypto";
+import { errorText } from "../json";
 import type { TurnFailure } from "../omp/turn-failure";
 import type { PlanUsage } from "../shared/models";
 import type { HostStatus } from "../shared/sessions";
@@ -19,7 +21,7 @@ type UsageLimit = Extract<TurnFailure, { kind: "usage-limit" }>;
 export const UNKNOWN_RESET_WAIT_MS = 60 * 60_000;
 
 /** How long each retry waits after a transient fault, by how many faults in a row came before it; one more fault than it lists leaves the session idle. */
-const TRANSIENT_RETRY_WAITS_MS = [1, 2, 4, 8, 16].map(minutes => minutes * 60_000);
+const TRANSIENT_RETRY_WAITS_MS = [10_000, 2 * 60_000, 4 * 60_000, 8 * 60_000, 16 * 60_000];
 
 /** Whether a session with live `status` is still on its task: a turn runs or waits on a question, or it is `held` for its usage limit's continue. */
 export const occupiedBy = (status: HostStatus, held: boolean): boolean => status === "working" || status === "needs-input" || held;
@@ -66,6 +68,8 @@ export interface AutoContinueDeps {
 	/** The plans as `omp usage` reports them, read after the limit; rejects when it fails. */
 	plans(): Promise<readonly PlanUsage[]>;
 	now(): number;
+	/** Sends scheduled send `id` if it still waits for `at`, which has come, and unattended work may run here; else it leaves it to the minute tick. */
+	sendDue(id: string, at: number): Promise<void>;
 	/** The continues changed: every socket should hear the sends. */
 	onChange(): void;
 }
@@ -74,9 +78,15 @@ export class AutoContinue {
 	readonly #deps: AutoContinueDeps;
 	/** How many transient faults in a row each session's retries followed; the count lives in memory and starts over with the server. */
 	readonly #retries = new Map<string, number>();
+	#stopped = false;
 
 	constructor(deps: AutoContinueDeps) {
 		this.#deps = deps;
+	}
+
+	/** Sends no more on its own timers, as the server stops; a continue still waiting in the file goes from the next server. */
+	stop(): void {
+		this.#stopped = true;
 	}
 
 	/** Whether session `sessionId` waits on its continue, so its merge cleanup counts it as still on its task. */
@@ -135,9 +145,17 @@ export class AutoContinue {
 			return;
 		}
 		this.#retries.set(sessionId, retried + 1);
-		const at = now();
-		file.apply({ op: "continue", send: { id: randomUUID(), at: at + wait, reset: null, target: { kind: "continue", sessionId, provider: providerName(provider), cause: "transient" } } }, at);
+		const failedAt = now();
+		const id = randomUUID();
+		const at = failedAt + wait;
+		file.apply({ op: "continue", send: { id, at, reset: null, target: { kind: "continue", sessionId, provider: providerName(provider), cause: "transient" } } }, failedAt);
 		onChange();
+		if (retried > 0) return;
+		// A cancel or a replacement needs no clearing: the send is then gone from the file, or waits for another time.
+		setTimeout(() => {
+			if (this.#stopped) return;
+			this.#deps.sendDue(id, at).catch((err: unknown) => console.error(`omp-agents: a retry after a connection error failed to send: ${errorText(err)}`));
+		}, wait).unref();
 	}
 
 	/**
