@@ -6,29 +6,25 @@ source: https://github.com/mattpocock/skills (skills/productivity/grilling/SKILL
 
 Interview the user relentlessly until you reach a shared understanding. Map this as a **design tree**: every decision branches into the decisions that hang off it.
 
-Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask _now_ without guessing at answers you haven't heard yet. Ask the whole frontier in one round, with your recommended answer for each question. Then wait for the user's answers before the next round.
+Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask _now_ without guessing at answers you haven't heard yet. Ask the whole frontier in one round, without saying which answer you prefer. Then wait for the user's answers before the next round.
 
 Ask every round through your `ask` tool when you have one, without waiting for the user to request it, so the user answers by picking an option instead of typing.
 Put the whole round in one `ask` call, one question per frontier decision.
-Inside the form, say above each question what it decides and why you recommend your answer.
-Give each question two to five options, put your recommended answer first, preselect it and mark it as the recommended one, and say each option's tradeoff in its label.
+Follow the **Questions** rules of `APPEND_SYSTEM.md`: 60 words at most per question, nothing preselected or recommended, and a last option "I don't know".
+Give each question two or three other options, and say each one's gain and risk in its label.
 Leave out an "Other" option, since the tool adds a free-text choice itself.
 
 Without an `ask` tool, number each question and format the round like so:
 
 ```
-❓ **Q1** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
-
-➡️ <your recommended answer>
+❓ **Q1** - **<question title>**: <question body, then its options, each with one gain and one risk>
 
 ---
 
-❓ **Q2** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
-
-➡️ <your recommended answer>
+❓ **Q2** - **<question title>**: <question body, then its options, each with one gain and one risk>
 ```
 
-Word each question so "yes" accepts your recommended answer.
+After each round, say in two or three sentences where you disagree with an answer and why, before the next round.
 
 Each round the user answers reshapes the tree: settled decisions push the frontier outward and unblock questions that depended on them. Recompute the frontier and ask the next round. A question whose answer depends on another question still open in this round belongs to a _later_ round, not this one.
 

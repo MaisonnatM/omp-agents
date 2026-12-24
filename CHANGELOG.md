@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-24
+- Agents now ask you fewer and shorter questions: they decide alone what is easy to undo, no longer mark or pick an answer for you, always let you say you don't know, and give their opinion once you have answered.
 - Fixed: a new session no longer waits, sometimes for many minutes, while the dashboard deletes the folder of a session that ended. The files now go in the background.
 - Fixed: the ship workflow no longer asks for the same tests again when their command only sets the place in the queue, hides npm's own lines, lists files in braces, or names files with a quoted star.
 - Fixed: the ship workflow now counts tests that took long enough to move to the background, once they have ended well.
