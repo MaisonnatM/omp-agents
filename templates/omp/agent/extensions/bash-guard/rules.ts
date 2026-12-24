@@ -1,8 +1,8 @@
 // The rules `bash-guard.ts` applies before a bash or read call runs, each naming what the agent should do instead.
 // A push to the target of a repository that lands through `land` is `land/gate.ts`'s; these fill the gaps around it.
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, posix, resolve, sep } from "node:path";
 import { configAt, parseRefspec } from "../land/gate";
 import { expandLiterals, located, type Parsed, parse, positionals, program, split, within } from "../shell/commands";
@@ -548,13 +548,26 @@ function landing(path: string): string {
 	return path;
 }
 
-/** Whether `file`, named from `dir`, is a scratch file; one that an unknown `dir`, a variable, a glob, `~user`, or a symlink out of the scratch directories decides is not. */
-function isScratch(dir: string | null, file: string): boolean {
+/** Whether `path`, absolute and normalized, lies in a folder under `~/code` that no git repository holds, such as one of measurement scripts. */
+function outsideRepos(path: string): boolean {
+	const code = `${(process.env.HOME ?? homedir()).replaceAll(sep, "/")}/code`;
+	const holds = (root: string, file: string) => {
+		if (!file.startsWith(`${root}/`) || dirname(file) === root) return false;
+		for (let dir = dirname(file); ; dir = dirname(dir)) {
+			if (existsSync(join(dir, ".git"))) return false;
+			if (dirname(dir) === dir) return true;
+		}
+	};
+	return holds(code, path) && holds(landing(code), landing(path));
+}
+
+/** Whether a script in `line` may rewrite `file`, named from `dir`, in place: a scratch file, or one `outsideRepos` when the script is `plain`, known to write only that file, and `line` holds no `..`, which could climb out of a symlinked folder unseen, and no redirect or pipe outside quotes, which could write another; one that an unknown `dir`, a variable, a glob, `~user`, or a symlink out of those directories decides is not. */
+function mayRewrite(line: string, plain: boolean, dir: string | null, file: string): boolean {
 	// `within` gives Windows paths with backslashes; on other systems one in a path is an escape or part of a name.
 	const path = file === "/dev/null" ? file : (within(dir, file)?.replaceAll(sep, "/") ?? null);
 	if (path === null || /[$`*?[{\\]|\/~/.test(path)) return false;
 	const named = posix.normalize(path);
-	return inScratch(named) && inScratch(landing(named));
+	return (inScratch(named) && inScratch(landing(named))) || (plain && !line.includes("..") && !/[|>]/.test(line.replace(/'[^']*'|"[^"]*"/g, "")) && outsideRepos(named));
 }
 
 /** Whether the command after `before`, the first commands of `line`, surely runs where `located` says: a `cd` that failed, sat in a subshell, or ran only on another's failure would leave it elsewhere, so past a `cd` only an `&&` chain counts. */
@@ -566,8 +579,8 @@ function surelyPlaced(line: string, before: Parsed[]): boolean {
 /** A line that hands Python one script through a heredoc: what comes before the program, the tag's quote, the tag, the script, and what follows. */
 const PYTHON_HEREDOC = /^([^\n]*?)(?<=^|\s)(?:[\w./-]*\/)?python3?(?:\.\d+)?(?:\s+-)?\s*<<\s*(['"]?)(\w+)\2[ \t]*\n([\s\S]*?)\n\3(?:\n([\s\S]*))?$/;
 
-/** Whether `line` runs one Python heredoc whose every write goes to a scratch file. */
-function rewritesOnlyScratch(line: string, cwd: string | null): boolean {
+/** Whether `line` runs one Python heredoc whose every write goes to a file it `mayRewrite`. */
+function rewritesOnlyFree(line: string, cwd: string | null): boolean {
 	const match = line.trim().match(PYTHON_HEREDOC);
 	if (!match) return false;
 	const [, before = "", quote, , code = "", after = ""] = match;
@@ -577,7 +590,7 @@ function rewritesOnlyScratch(line: string, cwd: string | null): boolean {
 	const at = located(run, cwd).at(-1);
 	if (at?.words[0] !== "python3" || !surelyPlaced(run, parse(run).slice(0, -1))) return false;
 	const written = pythonWrites(code);
-	return written !== undefined && written.length > 0 && written.every(path => isScratch(at.dir, path));
+	return written !== undefined && written.length > 0 && written.every(path => mayRewrite(line, true, at.dir, path));
 }
 
 /** Python calls that write no file, beside `open`, `write_text`, and `write_bytes`, whose path `pythonWrites` reads, and the keywords a parenthesis may follow. */
@@ -734,7 +747,10 @@ function inPlaceReason(name: string, args: string[], script: string | undefined,
 	return parts.join("\n\n");
 }
 
-/** An in-place `sed` or `perl` edit of a file outside the scratch directories, or a Python one-off rewrite, of one file. */
+/** A `sed` or `perl` script of `s` commands alone, whose flags neither write another file nor run a command. */
+const SUBSTITUTIONS = /^\s*(?:s([/|#,])(?:\\.|(?!\1)[^\\\n])*\1(?:\\.|(?!\1)[^\\\n])*\1[gIip\d]*\s*(?:;\s*|$))+$/;
+
+/** An in-place `sed` or `perl` edit, or a Python one-off rewrite, of one file it may not rewrite. */
 function scriptEdit(line: string, cwd: string | null): Verdict | undefined {
 	const commands = located(line, cwd);
 	// A `for` loop over literal paths edits those paths, as if the command named them; any other loop is bulk work.
@@ -757,8 +773,10 @@ function scriptEdit(line: string, cwd: string | null): Verdict | undefined {
 		// One transform across two or more named files, such as a version bump, is the bulk work a script may do.
 		const last = parsed.findLastIndex(command => command.words.includes(name!));
 		const from = last !== -1 && surelyPlaced(line, parsed.slice(0, last)) ? dir : null;
-		if (files.length > 0 && files.filter(file => !isScratch(from, file)).length !== 1) continue;
+		const oneScript = args.filter(arg => /^-[a-zA-Z0-9]*[ef]|^--(?:expression|file)/.test(arg)).length < 2;
+		const plain = oneScript && script !== undefined && SUBSTITUTIONS.test(script) && !(name === "perl" && /@|\?\{/.test(script));
+		if (files.length > 0 && files.filter(file => !mayRewrite(line, plain, from, file)).length !== 1) continue;
 		return { reason: inPlaceReason(name!, args, script, files, dir) };
 	}
-	if (/\bpython3?\b/.test(line) && !rewritesOnlyScratch(line, cwd)) return scriptRewrite(line);
+	if (/\bpython3?\b/.test(line) && !rewritesOnlyFree(line, cwd)) return scriptRewrite(line);
 }

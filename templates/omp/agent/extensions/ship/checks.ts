@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { commands, located, parse, positionals, program, split, type Parsed } from "../shell/commands";
+import type { ToolRun } from "./runs";
 import { isCode } from "./test-first";
 import { type Contract, list, type Stage } from "./stages";
 
@@ -22,69 +23,6 @@ const CHECK_PROGRAMS: Record<string, true> = { tsc: true, vitest: true, jest: tr
 const UV_RUN_VALUE_OPTIONS: Record<string, true> = { "--group": true, "--only-group": true, "--no-group": true, "--extra": true, "--with": true, "--with-requirements": true, "--with-editable": true, "--python": true, "-p": true, "--package": true, "--env-file": true, "--directory": true, "--project": true, "--index": true, "--default-index": true };
 /** Words in front of the program they run, which a check may sit behind. */
 const PREFIXES: Record<string, true> = { time: true, nice: true, nohup: true, command: true, exec: true };
-
-/** A passing check's proof besides its command and result: the checkout it read, and that checkout's `contentFingerprint` while it ran, which stayed the same from its start to its end. */
-export interface Proof {
-	checkout: string;
-	fingerprint: string;
-}
-
-/** One tool call of the session, with whether its result was an error, and for a passing check the `Proof` recorded for it, if any. */
-export interface ToolRun extends Partial<Proof> {
-	name: string;
-	input: Record<string, unknown>;
-	ok: boolean;
-	/** For a check: it ran beside a tool call other than `read` or `wait`, so ship kept no proof for it. */
-	beside?: true;
-	/** For an edit or write: `markIgnored` found that git ignores every file it names inside a checkout. */
-	ignored?: true;
-}
-
-/** The fields of a session entry's message that `toolRuns` reads; omp's `SessionEntry` holds them. */
-interface BranchMessage {
-	role: string;
-	content?: unknown;
-	toolName?: string;
-	toolCallId?: string;
-	isError?: boolean;
-}
-
-/**
- * The tool calls in `entries`, a session branch, and those of `live`, by tool call id, that the branch does not hold, in the order they
- * finished, each with the proof `proofs` holds for its id. `live` holds the calls this session saw finish, in that order; a branch call it lacks,
- * such as one from before a resume, keeps its place after the branch calls before it. The branch never holds a call an eval cell made, and on
- * Cursor omp appends a turn's calls to it only once the turn ends, and a turn there runs the whole prompt.
- */
-export function toolRuns(entries: readonly { type: string; message?: BranchMessage }[], proofs?: ReadonlyMap<string, Proof>, live?: ReadonlyMap<string, ToolRun>, beside?: ReadonlySet<string>): ToolRun[] {
-	const inputs = new Map<string, Record<string, unknown>>();
-	const runs: { at: number; run: ToolRun }[] = [];
-	const held = new Set<string>();
-	const finished = new Map<string, number>();
-	for (const id of live?.keys() ?? []) finished.set(id, finished.size);
-	const proven = (id: string, at: number, run: ToolRun) => {
-		const proof = proofs?.get(id);
-		const marked = beside?.has(id) ? { ...run, beside: true as const } : run;
-		runs.push({ at, run: proof === undefined ? marked : { ...marked, ...proof } });
-	};
-	// The latest finish among the branch calls read so far, which a call `live` lacks takes as its own.
-	let latest = -1;
-	for (const { type, message } of entries) {
-		if (type !== "message" || !message) continue;
-		if (message.role === "assistant" && Array.isArray(message.content)) {
-			for (const block of message.content) {
-				if (block?.type === "toolCall" && typeof block.id === "string") inputs.set(block.id, block.arguments ?? {});
-			}
-		} else if (message.role === "toolResult" && message.toolName) {
-			const id = message.toolCallId ?? "";
-			if (id) held.add(id);
-			const at = finished.get(id) ?? latest;
-			latest = Math.max(latest, at);
-			proven(id, at, { name: message.toolName, input: inputs.get(id) ?? {}, ok: message.isError !== true });
-		}
-	}
-	for (const [id, run] of live ?? []) if (!held.has(id)) proven(id, finished.get(id)!, run);
-	return runs.sort((a, b) => a.at - b.at).map(({ run }) => run);
-}
 
 /** The single commands a repository's `.omp/land.json` lists as checks, each as its words; a shell line that runs several commands is left out. */
 export function declaredChecks(landJson: string | undefined): string[][] {
@@ -142,11 +80,11 @@ export function isCheckCommand(words: string[], declared: string[][]): boolean {
 	return wrappedCommands(words).some(w => runsCheck(w, declared));
 }
 
-/** The package script `w`, one command without prefixes, runs, such as `lint` in `npm run lint` or `yarn lint`; empty when it runs none. */
-function scriptName([run = "", sub = "", script = ""]: string[]): string {
+/** The package script `w`, one command without prefixes, runs, such as `lint` in `npm run lint`, `npm run -s lint`, or `yarn lint`; empty when it runs none. */
+function scriptName([run = "", sub = "", ...rest]: string[]): string {
 	const name = run.split("/").pop() ?? run;
 	if (!/^(?:bun|npm|pnpm|yarn)$/.test(name)) return "";
-	return sub === "run" ? script : name === "pnpm" || name === "yarn" ? sub : "";
+	return sub === "run" ? (rest.find(word => word !== "-s" && word !== "--silent") ?? "") : name === "pnpm" || name === "yarn" ? sub : "";
 }
 
 /** Whether `w`, one command without prefixes or wrappers, runs a test, typecheck, or lint, as `isCheckCommand` reads it. */
@@ -251,8 +189,8 @@ export function markIgnored(runs: ToolRun[], declared: string[][], cwd: string):
 	});
 }
 
-/** The command line of `run` when it is a bash call that exited 0 and ran in the foreground. */
-const passedCommand = (run: ToolRun) => (run.name === "bash" && run.ok && run.input.async !== true && typeof run.input.command === "string" ? run.input.command : undefined);
+/** The command line of `run` when it is a bash call that exited 0 and ran in the foreground, or that omp moved to the background and that has ended. */
+const passedCommand = (run: ToolRun) => (run.name === "bash" && run.ok && run.background !== "running" && run.input.async !== true && typeof run.input.command === "string" ? run.input.command : undefined);
 
 /** Whether `line` runs a check whose own exit code decides the line's, so the line exiting 0 shows the check passed. */
 function passesCheck(line: string, declared: string[][]): boolean {
@@ -678,6 +616,22 @@ function movesOnlyInChain(line: string): boolean {
 	});
 }
 
+/** A setting of `heavy.py`'s queue, such as `OMP_HEAVY_PRIORITY=foreground`, which decides when a check runs and not what it reads. */
+const HEAVY_SETTING = /^OMP_HEAVY_\w+=[\w.-]+$/;
+/** One word holding one list of plain paths, such as `src/{a.ts,b.ts}`, with no quote beside it. */
+const BRACE_LIST = /(?<=^|\s)([\w\-./]*)\{([\w\-./]+(?:,[\w\-./]+)+)\}([\w\-./]*)(?=$|[\s;&|])/g;
+
+/**
+ * `command` with each `BRACE_LIST` written out as the shell expands it, and each `*` of an argument quoted whole, such as `'tmp/**'`, which the
+ * shell passes on as it is, replaced by `_`. A `*` right after a leading dot stays, since a program may read `.*` as `..`.
+ */
+function plainWords(command: string): string {
+	return command
+		.replace(/(^|\s)?('[^']*'|"[^"]*")(?:(?=($|[\s;&|]))|)/g, (whole, before: string | undefined, quoted: string, after: string | undefined) =>
+			(before !== undefined && after !== undefined && /^.[\w\-./*]+.$/.test(quoted) && !/(?:^.|\/)\.+\*/.test(quoted) ? before + quoted.replaceAll("*", "_") : whole))
+		.replace(BRACE_LIST, (_whole, before: string, items: string, after: string) => items.split(",").map(item => before + item + after).join(" "));
+}
+
 /**
  * The checkout whose content a passing check in a bash call's `input` read, for `contentFingerprint`: the one directory every check in it runs
  * in, inside `heavy.py` scripts too. `undefined`, so no fingerprint stands for the check, when the line holds any shell syntax but words,
@@ -685,16 +639,21 @@ function movesOnlyInChain(line: string): boolean {
  * file, a command other than a check, a format check, or a `PLAIN` one, such as `source`, `eval`, `env`, or `pushd`, a variable assignment, such as
  * PYTEST_ADDOPTS, a `cd` with an option or through `..`, a `cd` outside an `&&` chain, a check that names a path outside its directory, a response
  * file, or an option that moves it, or when the checks run in different directories outside one git checkout. `set -e` and `set -o pipefail`
- * pass; checks in two directories of one checkout fingerprint its root. A `PATH_PREFIX` is read as absent.
+ * pass; checks in two directories of one checkout fingerprint its root. A `PATH_PREFIX` is read as absent, and so is a `HEAVY_SETTING`, exported
+ * or in front of its command; `plainWords` reads a list of paths in braces and a quoted `*`.
  */
 export function fingerprintDir(input: Record<string, unknown>, declared: string[][], cwd: string): string | undefined {
 	if (typeof input.command !== "string") return undefined;
-	const command = input.command.replace(PATH_PREFIX, "$1");
+	const command = plainWords(input.command.replace(PATH_PREFIX, "$1"));
 	const plain = command.replace(/(?<=^|\s)[12]?>&[12](?=\s|$)/g, " ");
 	// Only words of these characters reach their command as written, with no expansion, substitution, glob, or redirection; `~` stays for `~/…/heavy.py`.
 	if (/[^\w \n\-./:,+=%~&|;'"]/.test(plain)) return undefined;
 	// Each command as its unquoted words, so quoting hides neither a program nor an assignment.
-	for (const words of split(command)) {
+	for (const raw of split(command)) {
+		if (raw[0] === "export" && raw.length > 1 && raw.slice(1).every(word => HEAVY_SETTING.test(word))) continue;
+		const settings = raw.findIndex(word => !HEAVY_SETTING.test(word));
+		if (settings === -1) return undefined;
+		const words = raw.slice(settings);
 		if (words.some(word => /^[A-Za-z_]\w*=/.test(word))) return undefined;
 		if (words[0] === "cd" && (words.length !== 2 || /^-|(?:^|\/)\.\.(?:\/|$)/.test(words[1]))) return undefined;
 		if (words[0] === "set" && words.length > 1 && words.slice(1).every(word => /^(?:-e|-o|-eo|pipefail)$/.test(word))) continue;

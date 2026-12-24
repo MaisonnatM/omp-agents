@@ -1,6 +1,6 @@
 import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
-import type { Proof, ToolRun } from "./checks";
+import { type BranchEntry, jobEnds, movedToBackground, type Proof, type ToolRun } from "./runs";
 
 /**
  * Which tool calls ran alone, from their call to their result: a call made while another awaits its result, or one beside which another is
@@ -91,12 +91,36 @@ export class ProofTracker {
 	#checks = new Set<string>();
 	/** The checkout each check started on and its fingerprint then, by tool call id, until its result arrives. */
 	#starts = new Map<string, Proof>();
+	/** The checks omp moved to the background that no other call overlapped yet, by tool call id, with their checkout as they started, until their job ends. */
+	#background = new Map<string, Proof>();
+	/** Every call not in `HARMLESS` that omp moved to the background, by tool call id, until its job ends: it may change files and put them back beside a later check. */
+	#detached = new Set<string>();
+	/** The checks that started while a call in `#detached` still ran, which get no proof from the background. */
+	#shadowed = new Set<string>();
+
+	/** Records a proof for each background check whose job `entries`, the session branch, shows completed with its checkout as it started. Call it before `called`. */
+	async settle(entries: () => readonly BranchEntry[]): Promise<void> {
+		if (this.#detached.size === 0) return;
+		const ends = jobEnds(entries());
+		for (const id of [...this.#detached]) if (ends.has(id)) this.#detached.delete(id);
+		for (const [id, start] of [...this.#background]) {
+			const end = ends.get(id);
+			if (end === undefined) continue;
+			this.#background.delete(id);
+			if (end === "completed" && (await contentFingerprint(start.checkout)) === start.fingerprint) this.proofs.set(id, start);
+		}
+	}
 
 	/** Records the call `id` of `tool`, and for a check, `check`, its line, and `dir`, the checkout to fingerprint, if ship can name it. */
 	async called(id: string, check?: string, dir?: string, tool = "bash"): Promise<void> {
-		if (!HARMLESS[tool]) this.#solo.called(id);
+		if (!HARMLESS[tool]) {
+			this.#solo.called(id);
+			// This call may change files and put them back before those checks end.
+			this.#background.clear();
+		}
 		this.batches.called(id, check);
 		if (check !== undefined) this.#checks.add(id);
+		if (check !== undefined && this.#detached.size > 0) this.#shadowed.add(id);
 		const fingerprint = dir && (await contentFingerprint(dir));
 		if (dir && fingerprint) this.#starts.set(id, { checkout: dir, fingerprint });
 	}
@@ -105,11 +129,15 @@ export class ProofTracker {
 	async answered(event: { toolCallId: string; toolName: string; input: Record<string, unknown>; isError?: boolean; details?: unknown }): Promise<void> {
 		const alone = this.#solo.answered(event.toolCallId);
 		this.batches.answered(event.toolCallId);
-		this.live.set(event.toolCallId, { name: event.toolName, input: event.input, ok: event.isError !== true });
+		const moved = movedToBackground(event.details);
+		this.live.set(event.toolCallId, { name: event.toolName, input: event.input, ok: event.isError !== true, ...(moved ? { background: "running" as const } : {}) });
 		const start = this.#starts.get(event.toolCallId);
 		this.#starts.delete(event.toolCallId);
 		if (this.#checks.delete(event.toolCallId) && !alone) this.beside.add(event.toolCallId);
-		// A check that overlapped another tool call, whose content changed while it ran, such as one that formats files, or that still runs in the background, keeps no proof.
+		if (moved && !HARMLESS[event.toolName]) this.#detached.add(event.toolCallId);
+		const shadowed = this.#shadowed.delete(event.toolCallId);
+		if (start && alone && moved && !shadowed) this.#background.set(event.toolCallId, start);
+		// A check that overlapped another tool call, whose content changed while it ran, such as one that formats files, keeps no proof; one that still runs in the background waits for `settle`.
 		if (start && alone && finishedPassing(event) && (await contentFingerprint(start.checkout)) === start.fingerprint) this.proofs.set(event.toolCallId, start);
 	}
 
@@ -118,13 +146,13 @@ export class ProofTracker {
 		this.batches.ended();
 		this.#solo.ended();
 		this.#checks.clear();
+		this.#shadowed.clear();
 	}
 }
 
 /** Whether a bash tool result shows its command ended and exited 0, not one omp moved to the background that still runs. */
 export function finishedPassing(event: { isError?: boolean; details?: unknown }): boolean {
-	const job = (event.details as { async?: { state?: string } } | undefined)?.async;
-	return event.isError !== true && job?.state !== "running";
+	return event.isError !== true && !movedToBackground(event.details);
 }
 
 const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });

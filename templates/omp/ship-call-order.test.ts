@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type ToolRun, toolRuns, verificationRefusal } from "./agent/extensions/ship/checks";
+import { verificationRefusal } from "./agent/extensions/ship/checks";
+import { type ToolRun, toolRuns } from "./agent/extensions/ship/runs";
 import { ProofTracker } from "./agent/extensions/ship/proof";
 import { STATE_ENTRY } from "./agent/extensions/ship/stages";
 

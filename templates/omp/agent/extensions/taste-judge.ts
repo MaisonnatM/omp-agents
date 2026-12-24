@@ -1,7 +1,7 @@
 // Holds the taste judge back until the session has looked at the design reference its assignment names;
 // `taste-judge/references.ts` holds the decision.
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import { type ToolRun, toolRuns } from "./ship/checks";
+import { type ToolRun, toolRuns } from "./ship/runs";
 import { judgeRefusal } from "./taste-judge/references";
 
 export default function tasteJudge(pi: ExtensionAPI) {

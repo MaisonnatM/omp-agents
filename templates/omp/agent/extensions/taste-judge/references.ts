@@ -1,7 +1,7 @@
 // Decides whether a session may ask the taste judge for a verdict: its assignment names a reference the session opened,
 // and says what it borrows and what it adapts, since the user most often rejects a look invented from memory.
 import { basename } from "node:path";
-import type { ToolRun } from "../ship/checks";
+import type { ToolRun } from "../ship/runs";
 
 export const JUDGE = "taste-judge";
 

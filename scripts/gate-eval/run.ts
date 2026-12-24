@@ -14,14 +14,15 @@ import { staleStatusRefusal } from "../../templates/omp/agent/extensions/ship/st
 import { RULES } from "../lint/rules";
 
 type Stage = string;
-type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; checkout?: string; fingerprint?: string; beside?: true };
+type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; checkout?: string; fingerprint?: string; beside?: true; background?: "running" | "ended" };
 type BranchCommit = { sha: string; files: string[] };
 type TestFirst = { test_first: string | null };
 type Planned = TestFirst & { files_to_change: string[]; constraints: string[] };
 type Scope = { files_to_change: string[]; constraints: string[] };
 type OpenPr = { number: number; headRefName: string; baseRefName: string; isCrossRepository: boolean };
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
-const { opensLivePr, markIgnored, verificationRefusal, formatChecks, seenOnScreen, unseenRefusal, uiFilesOf, testFirstCheck, proofFilesOf, proofMixRefusal, scopeRefusal, stackBase, checkedContract }: {
+const { fingerprintDir, opensLivePr, markIgnored, verificationRefusal, formatChecks, seenOnScreen, unseenRefusal, uiFilesOf, testFirstCheck, proofFilesOf, proofMixRefusal, scopeRefusal, stackBase, checkedContract }: {
+	fingerprintDir(input: Record<string, unknown>, declared: string[][], cwd: string): string | undefined;
 	opensLivePr(words: string[]): boolean;
 	markIgnored(runs: ToolRun[], declared: string[][], cwd: string): ToolRun[];
 	verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted?: string[], formats?: string[]): string | undefined;
@@ -50,6 +51,8 @@ interface Run {
 	fingerprint?: string;
 	/** For a check: it ran beside another tool call. */
 	beside?: true;
+	/** For a bash call omp moved to the background: whether its job still runs. */
+	background?: "running" | "ended";
 }
 
 /** The input `Run` stands for. */
@@ -72,7 +75,7 @@ function branchOf(runs: Run[]): object[] {
 export interface Case {
 	id: string;
 	gate: "bash-guard" | "untrusted-reader" | "ship" | "lint";
-	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push`, `local-main` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, `unseen`, `approved-test`, `proof-mix`, `scope`, or `same-call-contract` for ship, a rule id of `scripts/lint/rules.ts` for lint. */
+	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push`, `local-main` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, `unseen`, `approved-test`, `proof-mix`, `scope`, `same-call-contract`, or `fingerprint`, which fires when no fingerprint can stand for a check line, for ship, a rule id of `scripts/lint/rules.ts` for lint. */
 	rule: string;
 	tool: "bash" | "read" | "ship_stage" | "write";
 	/**
@@ -156,6 +159,10 @@ async function verdict(c: Case, repo: string): Promise<{ fired: boolean; detail:
 		const live = located((c.input.command ?? "").replaceAll("{repo}", repo), repo).some(({ words }) => opensLivePr(words));
 		return { fired: live, detail: live ? "opens a PR that is not a draft" : "" };
 	}
+	if (c.rule === "fingerprint") {
+		const dir = fingerprintDir({ command: (c.input.command ?? "").replaceAll("{repo}", repo) }, [], repo);
+		return { fired: dir === undefined, detail: dir === undefined ? "no fingerprint stands for the check" : "" };
+	}
 	if (c.rule === "stale") {
 		const refusal = staleStatusRefusal(c.input.failure, c.input.readAgeMs);
 		return { fired: refusal !== undefined, detail: refusal ?? "" };
@@ -192,7 +199,10 @@ async function verdict(c: Case, repo: string): Promise<{ fired: boolean; detail:
 		return { fired: refusal !== undefined, detail: refusal ?? "" };
 	}
 	const runs: ToolRun[] = (c.input.runs ?? []).map(run => ({ name: run.name, ok: run.ok, input: runInput(run), ...(run.fingerprint === undefined ? {} : { checkout: repo, fingerprint: run.fingerprint }) }));
-	for (const run of c.input.runs ?? []) if (run.beside) runs[c.input.runs!.indexOf(run)].beside = true;
+	for (const [i, run] of (c.input.runs ?? []).entries()) {
+		if (run.beside) runs[i].beside = true;
+		if (run.background) runs[i].background = run.background;
+	}
 	if (c.input.gitignore !== undefined) for (const run of c.input.runs ?? []) if (run.path) mkdirSync(dirname(join(repo, run.path)), { recursive: true });
 	writeFileSync(join(repo, ".git/info/exclude"), c.input.gitignore ?? "");
 	const refusal = verificationRefusal(c.input.stage ?? "draft_pr", markIgnored(runs, [], repo), [], c.input.fingerprint, [], formatChecks(c.input.ciLocal));

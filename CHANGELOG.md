@@ -3,6 +3,11 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-24
+- Fixed: the ship workflow no longer asks for the same tests again when their command only sets the place in the queue, hides npm's own lines, lists files in braces, or names files with a quoted star.
+- Fixed: the ship workflow now counts tests that took long enough to move to the background, once they have ended well.
+- Agents may now change small scripts from the command line when those scripts are in a folder under code that is in no repository.
+
 ## 2026-12-23
 - Behind the scenes: tested with omp 19.8.12, with our own fixes to omp carried over to it.
 - You can now answer a session's question while you look at its images large: the question shows under the image, and what you picked or typed stays when you close it.
