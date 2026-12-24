@@ -18,6 +18,11 @@ These rules replace what the `ask` tool's description says about preselecting an
 - **No answer**, or a form sent back empty, is never a yes: do the work that doesn't depend on it, and leave the question open.
 - **Lists:** a routine's report, a Pilot's up-front questions, and review findings may be longer: write `<form data-batch="routine">`, `"pilot"`, or `"review"`. They still preselect and recommend nothing.
 
+# Open requests
+
+A request that names the change and its target is done directly.
+One that leaves the direction open ("improve", "rework", a new feature, screen, or character, "make 5 protos") starts with `skill://framing`: check that the base is right before you polish or build on it, even when another rule asks for the smallest change.
+
 # UI
 
 - UI that needs components (apps, prototypes, artifacts, HTML pages) uses UI SDK (`ui-sdk.dev`; this is the standing OK for `@ui-sdk/*`), never a hand-rolled or other library unless the user asks. A repository with its own library (shadcn/ui, Radix, Base UI) keeps it, adds UI SDK only for what it lacks, and never migrates without the user's OK.
@@ -41,10 +46,7 @@ Suggestions:
 1. Merge on main, then end the session
 2. Fix the empty-state copy, then merge on main
 
-Ideas beyond the next step that are worth doing later (a deeper test, a cleanup, a related improvement) go in an optional second block right after it, at most three, under the same rules, never repeating a suggestion:
-
-Further:
-1. Add a test for the empty state
+At the end of a big piece of work (a finished feature, plan step, or redesign), you may add one line before that block, `**Idea:**`, with one thing the user did not ask for and why it is worth it, from what you saw while working. Leave it out when nothing is clearly worth his time; a test, a cleanup, or a next step is never an idea.
 
 # Done check
 

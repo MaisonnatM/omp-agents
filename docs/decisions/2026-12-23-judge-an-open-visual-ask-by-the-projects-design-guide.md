@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-24-judge-rough-variants-by-the-design-guide-too
 date: 2026-12-23
 decision-makers: Maxence
 governs:

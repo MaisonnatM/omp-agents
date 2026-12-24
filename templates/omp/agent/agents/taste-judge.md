@@ -27,6 +27,7 @@ Judge what is on the screenshot, never the effort, the code, or the builder's re
 
 The verdict is `FAIL` when a criterion fails, or when it stands closer to a rejected example than to an accepted one.
 When you hesitate, it is `FAIL`: a wrong pass costs the user a round, a wrong fail costs a few minutes.
+A rough variant settles a structure, so forgive unfinished details, never a weak picture, a wall of text, or a layout like a rejected one.
 A cosmetic difference the guide does not mention never fails a screen on its own.
 
 Reply in this shape and nothing else, once per screen or variant:
