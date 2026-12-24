@@ -20,8 +20,11 @@ type UsageLimit = Extract<TurnFailure, { kind: "usage-limit" }>;
 /** How long a continue waits when neither `omp usage` nor the provider's error tells when the limit resets. */
 export const UNKNOWN_RESET_WAIT_MS = 60 * 60_000;
 
-/** How long each retry waits after a transient fault, by how many faults in a row came before it; one more fault than it lists leaves the session idle. */
-const TRANSIENT_RETRY_WAITS_MS = [10_000, 2 * 60_000, 4 * 60_000, 8 * 60_000, 16 * 60_000];
+/**
+ * How long each retry waits after a transient fault, by how many faults in a row came before it; one more fault than it
+ * lists leaves the session idle. The hourly ones carry a session through a fault that lasts the night.
+ */
+const TRANSIENT_RETRY_WAITS_MS = [10_000, 2 * 60_000, 4 * 60_000, 8 * 60_000, 16 * 60_000, ...Array<number>(12).fill(60 * 60_000)];
 
 /** Whether a session with live `status` is still on its task: a turn runs or waits on a question, or it is `held` for its usage limit's continue. */
 export const occupiedBy = (status: HostStatus, held: boolean): boolean => status === "working" || status === "needs-input" || held;
