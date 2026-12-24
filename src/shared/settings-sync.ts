@@ -5,15 +5,15 @@
 import { arrayOf, fields, type Guard, isNumber, isObject, isString, nullable, oneOf, type Parsed, tagged } from "../json";
 import { parseRemote } from "./github";
 
-export const SYNC_ITEM_IDS = ["omp-config", "omp-agents-md", "omp-append-system", "omp-skills", "omp-rules", "omp-agents", "omp-commands", "omp-extensions", "source-control", "preferences", "workspaces", "routines", "projects"] as const;
+export const SYNC_ITEM_IDS = ["omp-config", "omp-agents-md", "omp-append-system", "omp-skills", "omp-rules", "omp-agents", "omp-commands", "omp-extensions", "source-control", "preferences", "workspaces", "routines", "projects", "project-memory"] as const;
 export type SyncItemId = (typeof SYNC_ITEM_IDS)[number];
 export const isSyncItemId = oneOf(SYNC_ITEM_IDS);
 
 /** A store the server holds, which sync reads and writes through its `SyncStore` rather than as a file. */
 export type SyncStoreId = "source-control" | "preferences" | "workspaces" | "routines" | "projects";
 
-/** Where an item lives on this machine: a file or a directory under omp's agent directory, or a store the server holds. */
-export type SyncSource = { kind: "omp-file"; path: string } | { kind: "omp-tree"; path: string } | { kind: "store"; store: SyncStoreId };
+/** Where an item lives on this machine: a file or a directory under omp's agent directory, a store the server holds, or each repository's project memory. */
+export type SyncSource = { kind: "omp-file"; path: string } | { kind: "omp-tree"; path: string } | { kind: "store"; store: SyncStoreId } | { kind: "project-memory" };
 
 export interface SyncItem {
 	id: SyncItemId;
@@ -60,6 +60,14 @@ export const SYNC_ITEMS: readonly SyncItem[] = [
 		detail: "Each project's name, goal, decisions, archive, and plan, without its sessions or log",
 		path: "dashboard/projects.json",
 		source: { kind: "store", store: "projects" },
+		json: true,
+	},
+	{
+		id: "project-memory",
+		label: "Project memory",
+		detail: "What agents remember about each GitHub repository, on every machine that has it",
+		path: "memory",
+		source: { kind: "project-memory" },
 		json: true,
 	},
 ];

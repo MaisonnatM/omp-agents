@@ -13,6 +13,7 @@ import { atomicWriteText, atomicWriteTextSync, JsonFile, type ReducerFile } from
 import { ensurePrivateRepo } from "./github";
 import { canonicalJson, errorText, isNonEmpty, isObject, isSafeInteger, type Parsed, parseJson } from "./json";
 import { isRoutineMachine, parseKeptRoutineSpec, type Routine, type RoutineMachine } from "./routines";
+import { applyMemories, planMemories } from "./memory-sync";
 import { SerialLane } from "./serial-lane";
 import type { ListKind } from "./server/list-registry";
 import type { ModuleFile } from "./modules";
@@ -53,6 +54,8 @@ export const CREDENTIAL_SHAPES: readonly RegExp[] = [
 	/\bnpm_[A-Za-z0-9]{36}\b/,
 	/-----BEGIN [A-Z ]*PRIVATE KEY-----/,
 ];
+
+const holdsCredential = (text: string): boolean => CREDENTIAL_SHAPES.some(shape => shape.test(text));
 
 const MAX_BYTES = 1024 * 1024;
 /** How much of each side a conflict keeps for the page to show. */
@@ -432,7 +435,7 @@ async function readText(path: string, home: string): Promise<Read> {
 	} catch {
 		return { skip: "binary" };
 	}
-	if (CREDENTIAL_SHAPES.some(shape => shape.test(text))) return { skip: "credential" };
+	if (holdsCredential(text)) return { skip: "credential" };
 	return { file: { text: portableText(text, home), executable: (info.mode & 0o111) !== 0 } };
 }
 
@@ -455,9 +458,11 @@ export async function readLocal(items: readonly SyncItem[], places: SyncPlaces):
 		const { source } = item;
 		if (source.kind === "store") {
 			const text = canonicalJson(places.stores[source.store].read());
-			take(item.path, CREDENTIAL_SHAPES.some(shape => shape.test(text)) ? { skip: "credential" } : { file: { text, executable: false } });
+			take(item.path, holdsCredential(text) ? { skip: "credential" } : { file: { text, executable: false } });
 			continue;
 		}
+		// `planMemories` reads and merges these, memory by memory.
+		if (source.kind === "project-memory") continue;
 		const top = await topOf(source.path, places);
 		if (source.kind === "omp-file") {
 			take(item.path, await readText(top, places.home));
@@ -486,7 +491,7 @@ export async function readLocal(items: readonly SyncItem[], places: SyncPlaces):
 export async function applyLocal(items: readonly SyncItem[], changes: ReadonlyMap<string, Version>, places: SyncPlaces, read: ReadonlyMap<string, RepoFile>): Promise<void> {
 	for (const [path, file] of changes) {
 		const item = itemOf(items, path);
-		if (!item) continue;
+		if (!item || item.source.kind === "project-memory") continue;
 		if (item.source.kind === "store") {
 			const store = places.stores[item.source.store];
 			const now = { text: canonicalJson(store.read()), executable: false };
@@ -523,10 +528,12 @@ interface SyncState {
 /** How many syncs in a row fail before the user hears of it, about six hours awake: a computer often starts or sleeps offline. */
 const FAILURES_TO_TELL = 36;
 
-/** What tells `SettingsSync` the time, and who hears that its settings or last outcome changed. */
+/** What tells `SettingsSync` the time and the repositories whose memory it carries, and who hears that its settings or last outcome changed. */
 interface SyncHooks {
 	changed(): void;
 	now(): number;
+	/** The main checkout of each repository on this machine. */
+	repositories(): Promise<string[]>;
 }
 
 /** Whether `next` points sync at another remote or branch than `before`, so an outcome about `before` says nothing about it. */
@@ -560,7 +567,7 @@ export class SettingsSync {
 		this.#state = this.#file.load() ?? { settings: DEFAULT_SYNC_SETTINGS, last: null, failures: 0 };
 		this.#repo = new SyncRepo(repoDir);
 		this.#places = places;
-		this.#hooks = { changed: () => {}, now: Date.now, ...hooks };
+		this.#hooks = { changed: () => {}, now: Date.now, repositories: async () => [], ...hooks };
 	}
 
 	/** What of sync waits on the user, or `null`. */
@@ -662,6 +669,9 @@ export class SettingsSync {
 			if (!same(settled, local.files.get(path))) plan.toLocal.set(path, settled);
 			if (!same(settled, remoteFiles.get(path))) plan.toRemote.set(path, settled);
 		}
+		const carriesMemory = items.some(item => item.source.kind === "project-memory");
+		const memory = await planMemories(carriesMemory ? await this.#hooks.repositories() : [], remoteFiles, baseRef, holdsCredential);
+		for (const [path, file] of memory.toRemote) plan.toRemote.set(path, file);
 		// Pushing before writing here means a sync that stops halfway leaves this machine as the next sync expects to find it.
 		let applied = head;
 		if (plan.toRemote.size > 0) {
@@ -669,7 +679,9 @@ export class SettingsSync {
 			await repo.push(applied, branch);
 		}
 		await applyLocal(items, plan.toLocal, this.#places, local.files);
+		applyMemories(memory.repos);
 		if (applied) await repo.setRef(baseRef, applied);
-		return { kind: "synced", at, received: [...plan.toLocal.keys()].sort(), sent: [...plan.toRemote.keys()].sort(), skipped: local.skipped };
+		const received = new Set([...plan.toLocal.keys(), ...memory.repos.filter(entry => entry.received).map(entry => entry.path)]);
+		return { kind: "synced", at, received: [...received].sort(), sent: [...plan.toRemote.keys()].sort(), skipped: [...local.skipped, ...memory.skipped] };
 	}
 }

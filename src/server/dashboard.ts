@@ -23,7 +23,7 @@ import { type ModuleChanges, moduleJoins, openModules, type StoredModuleId } fro
 import { listReviewComments, listReviews, postReview, readReviewTarget, viewerLogin } from "../pull-request-review";
 import { worktreeAt } from "../git";
 import type { ServedBuild } from "../served-build";
-import { SourceControl } from "../source-control";
+import { repositoriesOf, SourceControl } from "../source-control";
 import { SettingsSync, syncStores, thisMachine } from "../settings-sync";
 import { watchedKinds } from "../routines";
 import { SESSION_FORMATS } from "../session-formats";
@@ -235,7 +235,7 @@ export class Dashboard {
 			HOME,
 			list => this.#broadcasts.pushList(list),
 		);
-		this.#settingsSync = new SettingsSync(settingsSyncFile, settingsSyncRepo, { omp: agentDir, home: HOME, stores }, { changed: () => void this.#notices.check(SYNC_KINDS) });
+		this.#settingsSync = new SettingsSync(settingsSyncFile, settingsSyncRepo, { omp: agentDir, home: HOME, stores }, { changed: () => void this.#notices.check(SYNC_KINDS), repositories: () => repositoriesOf(this.#workspaceCwds()) });
 		const files = this.#files;
 		const modules = this.#modules;
 		const routines = this.#routines;

@@ -41,7 +41,7 @@ export type Plan = { ok: true; doc: MemoryDoc; summary: string } | { ok: false; 
 /** A memory another session changed since a session last looked; added and updated carry the memory as it is now. */
 export type MemoryChange = { change: "added" | "updated"; slug: Slug; memory: Memory } | { change: "deleted"; slug: Slug };
 
-const EMPTY: MemoryDoc = { memories: {} };
+export const EMPTY: MemoryDoc = { memories: {} };
 
 const isSlug = (value: unknown): value is Slug => typeof value === "string" && SLUG_PATTERN.test(value);
 const isKind = (value: unknown): value is MemoryKind => MEMORY_KINDS.includes(value as MemoryKind);
@@ -118,7 +118,8 @@ export function planOps(doc: MemoryDoc, ops: readonly MemoryOp[], source: string
 		else done.push(`${{ add: "added", update: "updated", delete: "deleted" }[op.op]} ${op.slug}`);
 	}
 	const count = Object.keys(memories).length;
-	if (count > MEMORY_LIMIT) reasons.push(`The batch would leave ${count} memories; the limit is ${MEMORY_LIMIT}.`);
+	// A sync can bring two computers' memories over the limit; a batch that adds none still passes, so they can be cut down.
+	if (count > MEMORY_LIMIT && count > Object.keys(doc.memories).length) reasons.push(`The batch would leave ${count} memories; the limit is ${MEMORY_LIMIT}.`);
 	if (reasons.length > 0) return { ok: false, reasons };
 	const summary = done.join(", ");
 	return { ok: true, doc: { memories }, summary: summary.charAt(0).toUpperCase() + summary.slice(1) };
@@ -142,7 +143,8 @@ export function parseDoc(text: string): MemoryDoc {
 	return { memories };
 }
 
-function sortedJson(doc: MemoryDoc): string {
+/** `doc` as `memory.json` holds it, the same text for the same memories. */
+export function docText(doc: MemoryDoc): string {
 	const sorted = (_key: string, value: unknown) =>
 		typeof value === "object" && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : value;
 	return `${JSON.stringify(doc, sorted, 2)}\n`;
@@ -158,7 +160,8 @@ function git(commonDir: string, args: string[], input?: string, env?: Record<str
 	return result.stdout.toString().trim();
 }
 
-function commitOf(commonDir: string, rev: string): Sha | null {
+/** The commit `rev` names, `null` for none. */
+export function commitOf(commonDir: string, rev: string): Sha | null {
 	const result = run(commonDir, ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`]);
 	if (result.status === 1) return null;
 	if (result.status !== 0) throw new Error(`git rev-parse ${rev} failed: ${result.stderr?.toString().trim() || result.error?.message}`);
@@ -190,22 +193,44 @@ function readDocs(commonDir: string, commits: readonly Sha[]): Map<Sha, MemoryDo
 	return docs;
 }
 
+/** Moves `ref` from `old` to a new commit of `doc` on it; `null` once moved, or git's words when another writer moved the ref first. */
+export function swapDoc(commonDir: string, ref: string, old: Sha | null, doc: MemoryDoc, subject: string, session: string): string | null {
+	const blob = git(commonDir, ["hash-object", "-w", "--stdin"], docText(doc));
+	const tree = git(commonDir, ["mktree"], `100644 blob ${blob}\tmemory.json\n`);
+	const commit = git(commonDir, ["commit-tree", "--no-gpg-sign", tree, ...(old ? ["-p", old] : []), "-m", subject, "-m", `Omp-Session: ${session}`], undefined, IDENTITY);
+	const swap = run(commonDir, ["update-ref", "--stdin"], old ? `update ${ref} ${commit} ${old}\n` : `create ${ref} ${commit}\n`);
+	return swap.status === 0 ? null : swap.stderr.toString().trim();
+}
+
+/**
+ * Moves MEMORY_REF to the doc `next` makes of the one it holds, planned again up to RACE_TRIES times when another writer
+ * moves the ref first; a `next` that returns the doc it was given writes nothing.
+ */
+export function replaceMemory(commonDir: string, session: string, subject: string, next: (doc: MemoryDoc) => MemoryDoc): void {
+	let lost: string | null = "";
+	for (let attempt = 0; attempt < RACE_TRIES; attempt++) {
+		const old = memoryTip(commonDir);
+		const now = readMemory(commonDir, old);
+		const doc = next(now);
+		if (docText(doc) === docText(now)) return;
+		lost = swapDoc(commonDir, MEMORY_REF, old, doc, subject, session);
+		if (lost === null) return;
+	}
+	throw new Error(`Other sessions kept changing memory during ${RACE_TRIES} tries (${lost})`);
+}
+
 /**
  * Applies one batch to MEMORY_REF, all or nothing, against whatever the ref holds when it lands: a writer that moved the
  * ref first makes the swap fail, and the batch is planned again on its result, up to RACE_TRIES times.
  */
 export function applyMemoryOps(commonDir: string, session: string, ops: readonly MemoryOp[], today: string): Plan {
-	let lost = "";
+	let lost: string | null = "";
 	for (let attempt = 0; attempt < RACE_TRIES; attempt++) {
 		const old = memoryTip(commonDir);
 		const plan = planOps(readMemory(commonDir, old), ops, sourceTag(session), today);
 		if (!plan.ok) return plan;
-		const blob = git(commonDir, ["hash-object", "-w", "--stdin"], sortedJson(plan.doc));
-		const tree = git(commonDir, ["mktree"], `100644 blob ${blob}\tmemory.json\n`);
-		const commit = git(commonDir, ["commit-tree", "--no-gpg-sign", tree, ...(old ? ["-p", old] : []), "-m", plan.summary, "-m", `Omp-Session: ${session}`], undefined, IDENTITY);
-		const swap = run(commonDir, ["update-ref", "--stdin"], old ? `update ${MEMORY_REF} ${commit} ${old}\n` : `create ${MEMORY_REF} ${commit}\n`);
-		if (swap.status === 0) return plan;
-		lost = swap.stderr.toString().trim();
+		lost = swapDoc(commonDir, MEMORY_REF, old, plan.doc, plan.summary, session);
+		if (lost === null) return plan;
 	}
 	throw new Error(`Other sessions kept changing memory during ${RACE_TRIES} tries (${lost}); call again.`);
 }

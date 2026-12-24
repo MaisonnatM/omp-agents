@@ -35,6 +35,12 @@
   A project's sessions, a step's claim, and the project's messages stay on the machine that had them; a step or decision each machine added arrives on both.
   A project whose name another channel already holds here takes the next free name, such as `launch-2`, on every machine.
   An item you turn off stays as it is, both here and on the remote.
+- **Project memory** carries what agents remember about each GitHub repository among your workspaces, see [Memory](memory.md), to every machine that has the same repository, whatever its folder is called.
+  It goes only to your sync remote, never to the repository's own remote, so teammates don't get it.
+  Memories merge one by one: what each machine added arrives on both, and one deleted on a machine goes on the other.
+  A memory both changed keeps the latest change, or the one already on the remote when both are from the same day, and one that a machine deleted and the other changed stays, so memory never asks you to choose.
+  The text it replaced stays in the history of the repository's `refs/omp/memory` or of the sync remote.
+  A repository a machine does not have stays on the remote untouched, and one without a GitHub `origin` keeps its memory on its machine.
 - **Never synced** lists what stays on each machine whatever the remote holds.
   That covers omp's `agent.db` and other databases, `mcp.json`, which can hold OAuth client secrets, `secrets.yml`, key files such as `.env` or `*.pem`, session files, lock files, and the dashboard's access token, interrupted sessions, and merges.
   Inside a synced directory, links, binary files, files over 1 MB, and files with text shaped like a token or a private key stay too, and so do the dashboard's lists while one of them holds such text; the sync names each one it left.

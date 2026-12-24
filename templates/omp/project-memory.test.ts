@@ -163,6 +163,10 @@ describe("planOps", () => {
 		expect(planOps(full, ops([add("new", "fact", "New.")]), "#me", "2026-10-31")).toEqual({ ok: false, reasons: ["The batch would leave 151 memories; the limit is 150."] });
 		const swapped = planOps(full, ops([add("new", "fact", "New."), { op: "delete", slug: "m0" }]), "#me", "2026-10-31");
 		expect(swapped.ok && Object.keys(swapped.doc.memories).length).toBe(150);
+		// Over the cap, as a sync of two computers can leave it, a batch that adds none still passes.
+		const over = parseDoc(JSON.stringify({ memories: Object.fromEntries(Array.from({ length: 160 }, (_, i) => [`m${i}`, { kind: "fact", line: "M.", body: "", source: "#s", updated: "2026-10-01" }])) }));
+		expect(planOps(over, ops([{ op: "delete", slug: "m0" }]), "#me", "2026-10-31").ok).toBe(true);
+		expect(planOps(over, ops([add("new", "fact", "New.")]), "#me", "2026-10-31").ok).toBe(false);
 	});
 
 	test("parseOps refuses every malformed op with its reason", () => {

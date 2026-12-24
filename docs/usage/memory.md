@@ -19,6 +19,7 @@
   **Revert** drops it.
 - **New memory** asks for a slug, a kind, a line, and a body, and **Add memory** records it.
 - **Delete**, clicked twice, removes the open memory.
+- [Settings sync](settings-sync.md) carries the memory of each GitHub repository to your other machines.
 - Each change is recorded in the repository's `refs/omp/memory` as made by this page, and a change the memory refuses, such as a slug already taken, shows why under the form.
 
 ## Glossary
