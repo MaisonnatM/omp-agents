@@ -12,9 +12,10 @@ import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
 import { comparisonBase } from "./ship/base";
 import { checkedContract, contractSourceRefusal, planBrief, plannedTestEdits, repoRelative, scopeRefusal, withRejected } from "./ship/contract";
-import { batchRefusal, checkedCheckout, ciLocal, commandLine, declaredChecks, fingerprintDir, formatChecks, formatRefusal, isCheckCommand, lastPassingCheck, markIgnored, missingTargeted, PROOF_CONFIG, proofFilesOf, proofMixRefusal, pushRefusal, TARGETED_CHECKS, targetedChecks, targetedNote, toolRuns, verificationRefusal, VERIFIED_STAGES } from "./ship/checks";
+import { batchRefusal, checkedCheckout, ciLocal, commandLine, declaredChecks, fingerprintDir, formatChecks, formatRefusal, isCheckCommand, lastPassingCheck, markIgnored, missingTargeted, PROOF_CONFIG, proofFilesOf, proofMixRefusal, pushRefusal, TARGETED_CHECKS, targetedChecks, targetedNote, verificationRefusal, VERIFIED_STAGES } from "./ship/checks";
 import { parseBranchLog, testFirstCheck } from "./ship/test-first";
 import { contentFingerprint, ProofTracker } from "./ship/proof";
+import { toolRuns } from "./ship/runs";
 import { appendTrace, BUGBOT_ASK, type TraceLine, bugbotAskDue, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, REPLY_PUSH_REFUSAL, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
 import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, gateBypass, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, remoteRepositories, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "./ship/screen";
@@ -27,6 +28,7 @@ export * from "./ship/contract";
 export * from "./ship/test-first";
 export * from "./ship/live";
 export * from "./ship/proof";
+export * from "./ship/runs";
 
 /** How often ready_gate reads GitHub again while Bugbot reviews the PR's head, and how long it waits in all; `OMP_SHIP_BUGBOT_WAIT_MS` changes the wait. */
 const BUGBOT_POLL_MS = 30_000;
@@ -357,6 +359,7 @@ export default function ship(pi: ExtensionAPI) {
 
 	pi.on("tool_call", async (event, ctx) => {
 		const input = event.input;
+		await tracker.settle(() => ctx.sessionManager.getBranch());
 		if (event.toolName !== "bash" || typeof input.command !== "string") {
 			await tracker.called(event.toolCallId, undefined, undefined, event.toolName);
 			return;

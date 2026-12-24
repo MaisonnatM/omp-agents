@@ -516,6 +516,17 @@ describe("script edits", () => {
 		expect(checkBash(`for f in /tmp/a.ts src/b.ts; do sed -i '' 's/a/b/' "$f"; done`, "/repo")?.reason).toContain("`edit` tool");
 	});
 
+	test("lets a script edit a file under ~/code that no repository holds, unless the line climbs with ..", () => {
+		const file = slashed(join(homedir(), "code/no-such-folder-of-scripts/x.mjs"));
+		expect(checkBash(`sed -i '' 's/a/b/' ${file}`, "/repo")).toBeUndefined();
+		expect(checkBash(`sed -i '' 's/a/b/' ${file.replace("/x.mjs", "/pkg/../x.mjs")}`, "/repo")).toBeDefined();
+		expect(checkBash(`cd ${file.replace("/x.mjs", "/pkg")} && cd .. && sed -i '' 's/a/b/' x.mjs`, "/repo")).toBeDefined();
+		expect(checkBash(`sed -i '' 's/a/b/' ${slashed(join(homedir(), "code/x.mjs"))}`, "/repo")).toBeDefined();
+		expect(checkBash(`perl -pi -e 's/a/$1b/g; s|c|d|' ${file}`, "/repo")).toBeUndefined();
+		for (const end of ["> run.py", ">run.py", "2> run.py", "| tee run.py"]) expect(checkBash(`sed -i '' 's/a/b/' ${file} ${end}`, "/repo"), end).toBeDefined();
+		for (const script of ["-e 's/a/b/w run.py'", "'s/a/b/;w run.py'", "-e 's/a/b/' -e 'w run.py'", "-f edit.sed"]) expect(checkBash(`sed -i '' ${script} ${file}`, "/repo"), script).toBeDefined();
+	});
+
 	test("the eval tool", () => {
 		expect(checkEval("p = Path('src/x.ts')\np.write_text(p.read_text().replace('old', 'new'))")).toBeDefined();
 		expect(checkEval("s = open('a.md').read()\nwith open('a.md', 'w') as f:\n    f.write(re.sub('x', 'y', s))")).toBeDefined();

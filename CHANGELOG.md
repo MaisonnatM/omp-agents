@@ -4,6 +4,9 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-24
+- Fixed: the ship workflow no longer asks for the same tests again when their command only sets the place in the queue, hides npm's own lines, lists files in braces, or names files with a quoted star.
+- Fixed: the ship workflow now counts tests that took long enough to move to the background, once they have ended well.
+- Agents may now change small scripts from the command line when those scripts are in a folder under code that is in no repository.
 - Behind the scenes: tested with omp 19.8.14, with our own fixes to omp carried over to it.
 - In a session's Overview tab, a long list such as Files or Subagents now stops at a maximum height and scrolls on its own, so the sections below it stay in reach.
 - Settings, Files now lists the starter kit files you edited that are missing lines from the latest kit, and shows you those lines.
