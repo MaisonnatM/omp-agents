@@ -10,19 +10,19 @@ It finds the package through `omp` on `PATH`, or `OMP_PACKAGE_DIR` when set; wit
 
 ## Runtime patches
 
-Seven runtime patches change omp itself, each kept in `patches/` with its regression tests against upstream tag `v19.8.12`, commit `a3ee8733b028`; port and verify them before applying them to another release.
+Seven runtime patches change omp itself, each kept in `patches/` with its regression tests against upstream tag `v19.8.14`, commit `b5d5c0788df0`; port and verify them before applying them to another release.
 Installing or upgrading stock omp removes them all.
 omp's own update replaces only the compiled `omp` on `PATH`, so when that one is newer than the package and `patches/` holds patches for its version, the server that owns the unattended work installs the package at that version and runs `scripts/omp-patch.ts` on a clone of omp's sources, in the background (`src/server/omp-package.ts`).
 It tries a version once until the server restarts, and logs a failure; with no patches for the version it does nothing, and after any other install you run the script yourself.
 `scripts/omp-patch.ts` applies, tests, builds, and installs all seven.
 
-- `omp-19.8.12-paid-cursor-fallback.patch` adds the opt-in `retry.paidFallback` setting, which the [routing policy](../../templates/omp/agent/docs/model-routing.md) describes with its billing limits.
-- `omp-19.8.12-runtime-tool-contracts.patch` lists MCP tools by name per server in tool-command mount notices; an unknown tool command gives a short discovery hint rather than dumping the mounted inventory.
-- `omp-19.8.12-credit-balance-fallback.patch` keeps the regression tests that Anthropic's 400 `credit balance is too low` is a usage limit that moves the session to the next fallback entry and keeps the key skipped until its backoff ends; omp 19.7.0 matches the phrase itself, and [its record](../decisions/2026-11-07-a-spent-api-key-is-a-usage-limit-in-a-runtime-patch.md) says why.
-- `omp-19.8.12-usage-health-sees-new-logins.patch`: model usage health adopts accounts another process logged in, so a provider connected mid-session counts.
-- `omp-19.8.12-lazy-mcp.patch`: lazy MCP servers.
-- `omp-19.8.12-slim-get-state.patch`: slim session state.
-- `omp-19.8.12-rpc-sees-new-models.patch`: switching a running session to a model its list lacks re-reads the shared model cache first, and listing its models refreshes a list older than two hours, so a model released after the session started can be picked.
+- `omp-19.8.14-paid-cursor-fallback.patch` adds the opt-in `retry.paidFallback` setting, which the [routing policy](../../templates/omp/agent/docs/model-routing.md) describes with its billing limits.
+- `omp-19.8.14-runtime-tool-contracts.patch` lists MCP tools by name per server in tool-command mount notices; an unknown tool command gives a short discovery hint rather than dumping the mounted inventory.
+- `omp-19.8.14-credit-balance-fallback.patch` keeps the regression tests that Anthropic's 400 `credit balance is too low` is a usage limit that moves the session to the next fallback entry and keeps the key skipped until its backoff ends; omp 19.7.0 matches the phrase itself, and [its record](../decisions/2026-11-07-a-spent-api-key-is-a-usage-limit-in-a-runtime-patch.md) says why.
+- `omp-19.8.14-usage-health-sees-new-logins.patch`: model usage health adopts accounts another process logged in, so a provider connected mid-session counts.
+- `omp-19.8.14-lazy-mcp.patch`: lazy MCP servers.
+- `omp-19.8.14-slim-get-state.patch`: slim session state.
+- `omp-19.8.14-rpc-sees-new-models.patch`: switching a running session to a model its list lacks re-reads the shared model cache first, and listing its models refreshes a list older than two hours, so a model released after the session started can be picked.
 
 The `ask` form patch is gone: since omp 19.1, RPC mode sends an `ask` call's whole form as one `extension_ui_request` with `method: "form"` and its `html`, and expects `data` keyed by field name; `parseRpcRequest` in `src/user-requests.ts` reads it.
 
