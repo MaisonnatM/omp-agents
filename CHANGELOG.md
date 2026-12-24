@@ -6,6 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-24
 - Agents now save the last checks of a pull request before they ask you to put it live, so that step is refused less often.
 - Behind the scenes: agents now check a new decision record the same way landing does, so fewer landings are turned back.
+- When you ask an agent to merge, its session now ends on its own once the work is on the main branch, unless something still waits on you. After a change to a screen, the agent leaves the page running and gives you its address without being asked.
 - When you ask for something open, such as "improve this" or "make 5 protos", agents now first check that the base is right, such as a character's skeleton or a page's structure, and tell you in a few lines when it should be redone before any polish. A precise request still starts at once.
 - On a big subject, a second agent now looks for the one reason the plan would fail before anything is built; you only see that objection when it holds.
 - Rough design drafts now also go through the taste check before you see them.
