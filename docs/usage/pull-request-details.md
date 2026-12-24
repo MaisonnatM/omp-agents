@@ -1,8 +1,9 @@
 # Pull request details
 
 - A pull request's header starts with its repository and a state-colored `#number` link to GitHub.
-  Its **Check out** menu, primary action, and `⋯` menu sit at the right.
+  Its primary action and `⋯` menu sit at the right.
   Below them are the title, author, last update, copyable `gh pr checkout <number>` command, branches, file count, and lines added and removed.
+  Click the command to copy it, then run it in your own checkout of the repository to switch to the pull request's branch.
   On an open or draft pull request, an amber **Approval withdrawn** tag shows under the author, and under the pull request's row in the list, while a reviewer whose approval was dismissed has not approved again.
   It names the last commit before that when it came after the review, as in **Approval withdrawn after abc1234**; its tooltip names the reviewer.
   **Ask again** beside it asks them for a new review, and goes away once they are asked; a bot, such as Cursor, has none.
@@ -15,13 +16,7 @@
   When GitHub reports that the branch is behind its base, the base turns orange and gains a warning icon.
   Hover or activate the warning for the commit count and **Update branch** or **Update with rebase**.
   Tab reaches both update actions; Escape closes the popover and returns focus to the warning.
-  **Check out** offers **In a separate worktree** and **In this repository**, for the checkout of the pull request's repository that the details know from a session or the selected host.
-  With no such checkout, both items are off and say why.
-  **In a separate worktree** fetches the head into a local branch of the same name, or `pr-<number>/<branch>` for a fork's head, adds a worktree for it beside the repository, and opens a new session there that sums up the pull request.
-  A linked worktree that already has the branch is reused as it is, and one in the main checkout is refused.
-  **In this repository** runs `gh pr checkout <number>` in that checkout, and refuses while tracked files have uncommitted changes.
-  A toast follows the checkout, and warns when the branch is not at the pull request's latest commit, as a reused branch with local commits is not.
-  While its rebase is queued or runs, or while a quick action's session starts on it, a badge before **Check out** reads **Queued to rebase**, **Rebasing**, or **Starting** with the quick action, such as **Starting Fix CI**, beside a spinner; a narrow header shows only the spinner.
+  While its rebase is queued or runs, or while a quick action's session starts on it, a badge before the primary action reads **Queued to rebase**, **Rebasing**, or **Starting** with the quick action, such as **Starting Fix CI**, beside a spinner; a narrow header shows only the spinner.
   On an open or draft pull request you did not open, **Approve** comes before the primary control and posts an approval with no summary at once.
   It goes away once your latest review approves the pull request, and comes back after a later review of yours that does not.
   GitHub refuses an approval from the pull request's author, so your own pull requests do not offer it.

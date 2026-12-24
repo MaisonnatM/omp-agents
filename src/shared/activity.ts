@@ -226,7 +226,6 @@ export const CONTROLS = [
 	{ id: "pr-details.tab.ci", label: "Pull request CI tab", area: "Pull requests" },
 	{ id: "pr-details.tab.comments", label: "Pull request Comments tab", area: "Pull requests" },
 	{ id: "pr-details.tab.review", label: "Pull request Review draft tab", area: "Pull requests" },
-	{ id: "pr-details.checkout", label: "Check out menu", area: "Pull requests" },
 	{ id: "pull-requests.repositories", label: "Repositories menu", area: "Pull requests" },
 	{ id: "pull-requests.repository.toggle", label: "Show repository switch", area: "Pull requests" },
 	{ id: "pull-requests.repository.move", label: "Move repository", area: "Pull requests" },

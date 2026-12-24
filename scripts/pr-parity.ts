@@ -31,7 +31,7 @@ const MASKS = {
 type Side = "omp" | "t3";
 type Theme = "light" | "dark";
 type Tab = "summary" | "timeline" | "code";
-type Control = "checks" | "menu" | "checkout" | "composer";
+type Control = "checks" | "menu" | "composer";
 
 interface PullRequestRef {
 	owner: string;
@@ -63,7 +63,6 @@ const STATES: State[] = [
 	{ name: "code", tab: "code" },
 	{ name: "checks", tab: "summary", open: "checks" },
 	{ name: "menu", tab: "summary", open: "menu" },
-	{ name: "checkout", tab: "summary", open: "checkout" },
 	{ name: "composer", tab: "summary", open: "composer" },
 	{ name: "scrolled", tab: "summary", scroll: true },
 ];
@@ -95,8 +94,7 @@ const omp = (base: string, token: string): App => ({
 	control: (panel, control) => {
 		if (control === "checks") return panel.getByRole("button", { name: /^Checks:/ });
 		if (control === "menu") return panel.getByRole("button", { name: "More pull request actions" });
-		if (control === "composer") return panel.getByRole("button", { name: COMPOSER_LABEL });
-		return panel.getByRole("button", { name: "Check out" });
+		return panel.getByRole("button", { name: COMPOSER_LABEL });
 	},
 	busy: page => page.getByText(/^(Asking GitHub for the pull request|Reading changes)…$/),
 });
@@ -116,8 +114,7 @@ const t3 = (base: string): App => ({
 	control: (panel, control) => {
 		if (control === "checks") return panel.getByRole("button", { name: /^(Open )?checks:/i });
 		if (control === "menu") return panel.getByRole("button", { name: "More pull request actions" });
-		if (control === "composer") return panel.getByRole("button", { name: COMPOSER_LABEL });
-		return panel.getByRole("button", { name: "Check out" });
+		return panel.getByRole("button", { name: COMPOSER_LABEL });
 	},
 	busy: page => page.locator('[class*="animate-skeleton"], [data-slot="skeleton"]'),
 });

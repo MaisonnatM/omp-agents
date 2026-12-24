@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-24-the-pull-request-header-offers-the-checkout-command-instead-of-a-menu
 date: 2026-10-22
 decision-makers: Maxence Maisonnat
 governs:
