@@ -7,6 +7,12 @@ governs:
   - templates/omp/agent/extensions/real-choice.ts
   - templates/omp/agent/extensions/real-choice/question.ts
   - templates/omp/agent/skills/grilling/SKILL.md
+coexists:
+  - 2026-11-11-agents-make-artifacts-on-their-own
+  - 2026-11-26-context-files-keep-only-undiscoverable-global-lines
+  - 2026-12-01-chain-dependent-calls-in-eval-through-a-prompt-rule-not-code-mode
+  - 2026-12-07-ship-starts-itself-plans-through-a-grill-and-an-arena-and-runs-both-reviews-at-once
+  - 2026-12-07-subagents-drop-the-main-sessions-tools-when-they-start
 ---
 
 # Questions leave the choice to the user
