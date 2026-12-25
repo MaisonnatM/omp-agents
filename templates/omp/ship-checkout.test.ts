@@ -127,6 +127,13 @@ describe("draft_pr's branch checks", () => {
 		expect(recorded.stage).toBe("draft_pr");
 	});
 
+	test("name the removed worktree the last passing check ran in", async () => {
+		const gone = join(scratch, "gone");
+		const refused = await session(home, { command: `cd '${gone}' && bun test` }).draftPr();
+		expect(refused.isError).toBe(true);
+		expect(refused.text).toContain(`ran in ${gone}, which no longer exists`);
+	});
+
 	test("name the directory they read when it has no default branch", async () => {
 		const refused = await session(home, { command: "bun test" }).draftPr();
 		expect(refused.isError).toBe(true);
