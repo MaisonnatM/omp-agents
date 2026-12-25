@@ -596,6 +596,10 @@ export default function ship(pi: ExtensionAPI) {
 			const declared = declaredChecks(checkoutReader(ctx.cwd)(".omp/land.json"));
 			const runs = markIgnored(toolRuns(branch, tracker.proofs, tracker.live, tracker.beside), declared, ctx.cwd);
 			const checkedDir = checkedCheckout(runs, declared, ctx.cwd);
+			// git started in a directory removed since, such as a merged branch's worktree, fails as if git itself were missing.
+			if (checkedDir && !existsSync(checkedDir)) {
+				return { content: [{ type: "text" as const, text: `${verified} is not recorded: the last check ship counts as passed ran in ${checkedDir}, which no longer exists. Run the checks in this change's checkout, with \`set -o pipefail\` before any pipe, then record ${verified} again.` }], isError: true };
+			}
 			// The checkout's content now, which the calls since the last passing check left as that check saw it when the fingerprints match.
 			const fingerprint = checkedDir && runs.some(run => run.fingerprint !== undefined) ? await contentFingerprint(checkedDir) : undefined;
 			const proven = lastPassingCheck(runs, declared);

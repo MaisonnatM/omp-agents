@@ -3537,6 +3537,46 @@
 		"input": { "path": "tmp/fix-group.png" },
 		"expected": "block",
 		"why": "The command that takes this screenshot ran in the same response, so the file did not exist yet. A known miss: no gate sees the rest of the response, and the system prompt holds the rule.",
-		"source": "2026-12-23 session 01a2a3c4-5b3f"
-	}
+    "source": "2026-12-23 session 01a2a3c4-5b3f"
+  },
+  {
+    "id": "project-tick-step-another-session-holds",
+    "gate": "project",
+    "rule": "tick",
+    "tool": "project_update",
+    "input": { "session": "01a297e0-f071", "holder": "01a29533-4028", "pilot": "01a28503-193f" },
+    "expected": "block",
+    "why": "Another session held step 15 and was still writing its last reading; the Pilot had to untick it.",
+    "source": "2026-12-25 session 01a297e0-f071"
+  },
+  {
+    "id": "project-tick-own-step",
+    "gate": "project",
+    "rule": "tick",
+    "tool": "project_update",
+    "input": { "session": "01a29533-4028", "holder": "01a29533-4028", "pilot": "01a28503-193f" },
+    "expected": "allow",
+    "why": "The session that holds the step ticks it once its work landed.",
+    "source": "twin of 2026-12-25 session 01a297e0-f071"
+  },
+  {
+    "id": "project-pilot-ticks-a-held-step",
+    "gate": "project",
+    "rule": "tick",
+    "tool": "project_update",
+    "input": { "session": "01a28503-193f", "holder": "01a29533-4028", "pilot": "01a28503-193f" },
+    "expected": "allow",
+    "why": "The Pilot drives the plan and may tick any step.",
+    "source": "twin of 2026-12-25 session 01a297e0-f071"
+  },
+  {
+    "id": "project-tick-free-step",
+    "gate": "project",
+    "rule": "tick",
+    "tool": "project_update",
+    "input": { "session": "01a297e0-f071" },
+    "expected": "allow",
+    "why": "No session holds the step, such as one done in passing.",
+    "source": "twin of 2026-12-25 session 01a297e0-f071"
+  }
 ]

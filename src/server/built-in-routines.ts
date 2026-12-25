@@ -173,7 +173,7 @@ export const HARNESS_LOOP_PROMPT = [
 	"On Fridays, add the week's digest:",
 	"- Every automatic apply of the week from `--week`, rung 2 ones included: its date, class, rung, short sha, and subject.",
 	"- The 7-day revert rate, reverts over applies, with both counts.",
-	"- My interventions this week against last week: my prompts across every session, from `archive.prompts(project=\"*\", since=\"14d\", limit=3000, silent=True)`, split by each prompt's `at` into the last 7 days and the 7 before, leaving out the messages a routine started a session with.",
+	"- My interventions this week against last week: the `action` rows of `activity.db` with the key `prompt`, what I sent, and those with the key `answer`, what I answered, each counted over the last 7 days and the 7 before. The message a routine starts a session with writes no such row.",
 	"End the reply with a Suggestions block that uses the proposal's real numbers, such as:",
 	"",
 	"Suggestions:",
@@ -367,6 +367,7 @@ export const PAST_PROMPTS: Readonly<Record<string, readonly string[]>> = {
 		"10f4586215ab1217290e33c32ab4028b8967320c4fa4e4abb298822cb3b950fa",
 		"9a7cf84bcae43d3c1bdcbc3d0db1b2c3240f8a38e43d81b6810f41dbc5371f70",
 		"2d9e1a48493fb694f2fbf379f1f49713a8a6b123b8773485cf89e40f4c56239a",
+		"d6f673c1664b5369739b31657e6d6cd536dc3b52b1603c6ea712be4d874a668f",
 	],
 };
 

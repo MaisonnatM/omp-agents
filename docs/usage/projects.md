@@ -59,6 +59,7 @@ Every session in it gets that brief when it starts, so a new session knows where
 - An agent claims a step with its `project_update` tool before it starts it, with the step's sub-steps left to do, so every other session in the project reads in its brief that the step is taken and picks another; it is refused a step another session works on, unless you ask for that step.
 - Ending a session with **End session** frees the steps it claimed and left unfinished, and the other sessions' next brief says so.
 - An agent ticks a step with `project_update` when it finishes one, logs a line on what it did, and records a decision you settle.
+  Only the session that works on a step, or the project's Pilot, ticks it; any other session is told to leave it to them.
 - An agent can also list every project with `project_list`, and with `project_update` create one, rename it, set its goal or its Workspace, edit its plan and decisions, archive, restore, or delete it, and join or leave it, on any project you name.
   It can add a whole plan, with its sub-steps, in one call.
 - A project keeps its 500 newest log lines.

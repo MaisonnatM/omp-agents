@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { checkBash, checkRead } from "../../templates/omp/agent/extensions/bash-guard/rules";
+import { tickRefusal } from "../../templates/omp/agent/extensions/project/brief";
 import { located } from "../../templates/omp/agent/extensions/shell/commands";
 import { untrustedFetch } from "../../templates/omp/agent/extensions/untrusted-reader/rules";
 import { staleStatusRefusal } from "../../templates/omp/agent/extensions/ship/status-source";
@@ -74,16 +75,17 @@ function branchOf(runs: Run[]): object[] {
 
 export interface Case {
 	id: string;
-	gate: "bash-guard" | "untrusted-reader" | "ship" | "lint";
-	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push`, `local-main` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, `unseen`, `approved-test`, `proof-mix`, `scope`, `same-call-contract`, or `fingerprint`, which fires when no fingerprint can stand for a check line, for ship, a rule id of `scripts/lint/rules.ts` for lint. */
+	gate: "bash-guard" | "untrusted-reader" | "ship" | "lint" | "project";
+	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push`, `local-main` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, `unseen`, `approved-test`, `proof-mix`, `scope`, `same-call-contract`, or `fingerprint`, which fires when no fingerprint can stand for a check line, for ship, a rule id of `scripts/lint/rules.ts` for lint, `tick` for project. */
 	rule: string;
-	tool: "bash" | "read" | "ship_stage" | "write";
+	tool: "bash" | "read" | "ship_stage" | "write" | "project_update";
 	/**
 	 * For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. For `verify`: the runs, `fingerprint`, the checkout's content fingerprint now, and `ciLocal`, whose format checks write no file, and `gitignore`, the repository's ignore rules.
 	 * For `approved-test`: the contract's `testFirst`, the branch's `commits` oldest first, and `edited`, the tests whose content at the tip differs from the commit that approved them.
 	 * For `same-call-contract`: the contract the call `passed`, the one `recorded` before it, and the branch's `commits` and `edited` tests as above.
 	 * For `proof-mix`: the files the branch `changed` and the base's `landJson`, `ciLocal`, and `proofPaths`. For lint: the file's `path` and the `content` written to it.
 	 * For `scope`: the contract's `filesToChange`, the `commits` the branch `feat` has past `main`, oldest first, and the `openPrs`, each with `fork`, the one of those commits where `feat` left its branch.
+	 * For `tick`: the `session` that ticks a step, the one that holds it (`holder`), if any, and the project's `pilot`, if any.
 	 */
 	input: {
 		command?: string;
@@ -107,8 +109,11 @@ export interface Case {
 		recorded?: Planned;
 		filesToChange?: string[];
 		openPrs?: (OpenPr & { fork?: string })[];
+		session?: string;
+		holder?: string;
+		pilot?: string;
 	};
-	/** `block` for bash-guard, ship, and lint, `nudge` for the reader; `allow` when the gate should stay silent. */
+	/** `block` for bash-guard, ship, lint, and project, `nudge` for the reader; `allow` when the gate should stay silent. */
 	expected: "allow" | "block" | "nudge";
 	why: string;
 	source: string;
@@ -150,6 +155,11 @@ async function verdict(c: Case, repo: string): Promise<{ fired: boolean; detail:
 		const path = c.input.path ?? "";
 		const found = rule.appliesTo(path) ? rule.check(c.input.content ?? "", path) : [];
 		return { fired: found.length > 0, detail: found.map(f => `line ${f.line}: ${f.message}`).join("; ") };
+	}
+	if (c.gate === "project") {
+		const { session = "", holder, pilot } = c.input;
+		const refusal = tickRefusal(pilot === undefined ? {} : { pilot: { sessionId: pilot, paused: false, maxSessions: 1 } }, { text: "step", done: false, sessionId: holder }, session);
+		return { fired: refusal !== undefined, detail: refusal ?? "" };
 	}
 	if (c.gate === "untrusted-reader") {
 		const fetch = untrustedFetch(c.input.command ?? "");
