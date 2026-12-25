@@ -277,6 +277,13 @@ export function untickedClaims(projects: readonly Project[], sessionId: string):
 	});
 }
 
+/** Why session `sessionId` may not tick `step`: another session holds it, and only that one or the project's Pilot knows its work is done. */
+export function tickRefusal(project: Pick<Project, "pilot">, step: Pick<Step, "text" | "done" | "sessionId">, sessionId: string): string | undefined {
+	const holder = step.sessionId;
+	if (step.done || holder === undefined || holder === sessionId || project.pilot?.sessionId === sessionId) return undefined;
+	return `"${step.text}" is not ticked: session ${holder} holds it, so only that session or the project's Pilot ticks it. Stop working on it, and send that session anything you already did with resume_session; if it is gone for good, the user ticks the step on the Projects page.`;
+}
+
 /** `claims` named for an agent, such as `step 2 "Backfill" of Migration`. */
 export const claimsText = (claims: readonly Claim[]): string => claims.map(({ project, step, number }) => `step ${number} "${step.text}" of ${project.name}`).join("; ");
 

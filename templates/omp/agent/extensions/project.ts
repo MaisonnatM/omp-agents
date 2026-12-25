@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { reply } from "./inbox/client";
-import { briefText, claimsText, findDecision, findProject, findStep, listText, MAX_NAME, MAX_TEXT, nextBrief, noProjectError, type Project, type ProjectChange, projectOfSession, untickedClaims } from "./project/brief";
+import { briefText, claimsText, findDecision, findProject, findStep, listText, MAX_NAME, MAX_TEXT, nextBrief, noProjectError, type Project, type ProjectChange, projectOfSession, tickRefusal, untickedClaims } from "./project/brief";
 import { allProjects, PROJECT_INBOX as INBOX } from "./project/list";
 
 const BRIEF_TYPE = "omp-agents.project";
@@ -216,6 +216,8 @@ export default function project(pi: ExtensionAPI) {
 						if (input.description !== undefined) INBOX.leave({ op: "set-step-description", projectId, stepId: step.id, description: input.description.trim() });
 						return reply(`Changed the step "${step.text}"${line ? ` to "${line}"` : ""}${input.description === undefined ? "" : input.description.trim() ? " and its description" : " and cleared its description"}.`);
 					}
+					const refusal = action === "tick" ? tickRefusal(target, step, sessionId) : undefined;
+					if (refusal) return reply(refusal, true);
 					INBOX.leave({ op: "set-step", projectId, stepId: step.id, done: action === "tick" });
 					return reply(`${action === "tick" ? "Ticked" : "Unticked"} "${step.text}".`);
 				}

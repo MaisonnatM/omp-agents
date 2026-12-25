@@ -55,6 +55,15 @@ test("end_session refuses while this session holds a claimed step it has not tic
 	expect(run("end-session", [{ $tool: "end_session" }])[0]!.isError).toBe(false);
 });
 
+test("project_update ticks a step this session holds, and refuses one another session holds, leaving no change", () => {
+	const { run, changes } = projectConfig();
+	const [refused, ticked] = run("project", [{ $tool: "project_update", action: "tick", step: "1" }, { $tool: "project_update", action: "tick", step: "2" }]);
+	expect(refused!.isError).toBe(true);
+	expect(refused!.text).toContain('"Schema" is not ticked: session other holds it');
+	expect(ticked).toEqual({ isError: false, text: 'Ticked "Backfill".' });
+	expect(changes()).toEqual([{ op: "set-step", projectId: "p1", stepId: "s2", done: true }]);
+});
+
 test("project_update's release frees every step this session claimed and has not ticked, after which end_session ends it, and refuses when it holds none", () => {
 	const { run, changes } = projectConfig();
 	expect(run("project", [{ $tool: "project_update", action: "release" }, { $tool: "project_update", action: "release" }])).toEqual([

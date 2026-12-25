@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-25
+- An agent can no longer tick a plan step that another session is still working on; only that session or the project's Pilot ticks it, so a step shows as done only when it is.
+
 ## 2026-12-24
 - What agents remember about a project now follows you: Settings sync carries each GitHub repository's memory to your other computers, through your private sync repository only. When two computers changed the same memory, the latest change stays and you are asked nothing. To keep memory on one computer, turn off **Project memory** in Settings › Sync.
 - Settings sync now runs on its own every 10 minutes, once you have done the first one by hand. When the same file changed on two computers, nothing is overwritten and one notification asks you to choose; it also tells you when a sync would delete many files or keeps failing.
