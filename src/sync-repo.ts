@@ -15,6 +15,12 @@ export interface RepoFile {
 	executable: boolean;
 }
 
+/** What a commit makes of one path: a text file, a blob the repository already holds, or `null` for a delete. */
+export type RepoChange = RepoFile | { oid: string } | null;
+
+/** The id git gives a blob of `bytes`. */
+export const blobId = (bytes: Uint8Array): string => createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+
 const NETWORK_TIMEOUT_MS = 60_000;
 const COMMITTER = "omp-agents <omp-agents@localhost>";
 
@@ -81,9 +87,9 @@ export class SyncRepo {
 		await this.#git(["update-ref", ref, commit]);
 	}
 
-	/** The text files `commit` holds, by path; anything else in it, such as a binary file or a link, is left out. */
-	async files(commit: string): Promise<Map<string, RepoFile>> {
-		const listing = await this.#git(["ls-tree", "-r", "-z", "--full-tree", commit]);
+	/** The files `commit` holds, or those under its directory `dir`. */
+	async #blobs(commit: string, dir?: string): Promise<{ path: string; oid: string; executable: boolean }[]> {
+		const listing = await this.#git(["ls-tree", "-r", "-z", "--full-tree", commit, ...(dir ? ["--", `${dir}/`] : [])]);
 		const blobs: { path: string; oid: string; executable: boolean }[] = [];
 		for (const entry of listing.split("\0")) {
 			const tab = entry.indexOf("\t");
@@ -91,6 +97,29 @@ export class SyncRepo {
 			const [mode, type, oid] = entry.slice(0, tab).split(" ");
 			if (type === "blob" && oid && (mode === "100644" || mode === "100755")) blobs.push({ path: entry.slice(tab + 1), oid, executable: mode === "100755" });
 		}
+		return blobs;
+	}
+
+	/** The blob id of each file under `commit`'s directory `dir`, by path. */
+	async tree(commit: string, dir: string): Promise<Map<string, string>> {
+		return new Map((await this.#blobs(commit, dir)).map(({ path, oid }) => [path, oid]));
+	}
+
+	async blob(oid: string): Promise<Uint8Array<ArrayBuffer>> {
+		const child = Bun.spawn(["git", "--git-dir", this.#dir, "cat-file", "blob", oid], { stdout: "pipe", stderr: "pipe" });
+		const [bytes, stderr, code] = await Promise.all([new Response(child.stdout).bytes(), new Response(child.stderr).text(), child.exited]);
+		if (code !== 0) throw failure(stderr, "git cat-file");
+		return bytes;
+	}
+
+	/** Keeps `bytes` as a blob and names it. */
+	async store(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+		return (await this.#git(["hash-object", "-w", "--stdin"], { input: bytes })).trim();
+	}
+
+	/** The text files `commit` holds outside its directory `except`, by path; anything else in it, such as a binary file or a link, is left out. */
+	async files(commit: string, except: string): Promise<Map<string, RepoFile>> {
+		const blobs = (await this.#blobs(commit)).filter(blob => !blob.path.startsWith(`${except}/`));
 		const files = new Map<string, RepoFile>();
 		if (blobs.length === 0) return files;
 		const child = Bun.spawn(["git", "--git-dir", this.#dir, "cat-file", "--batch"], { stdin: new Blob([blobs.map(blob => `${blob.oid}\n`).join("")]), stdout: "pipe", stderr: "pipe" });
@@ -112,13 +141,14 @@ export class SyncRepo {
 	}
 
 	/** A commit on `parent`, or a first commit, with `changes` made to its files: `null` deletes one. */
-	async commit(parent: string | null, changes: ReadonlyMap<string, RepoFile | null>, message: string): Promise<string> {
+	async commit(parent: string | null, changes: ReadonlyMap<string, RepoChange>, message: string): Promise<string> {
 		// A fresh ref each time: fast-import continues an existing ref when the commit names no parent.
 		const ref = `refs/omp-agents/staged/${crypto.randomUUID()}`;
 		const lines = [`commit ${ref}`, `committer ${COMMITTER} ${Math.floor(Date.now() / 1000)} +0000`, `data ${Buffer.byteLength(message)}`, message];
 		if (parent) lines.push(`from ${parent}`);
 		for (const [path, file] of changes) {
 			if (file === null) lines.push(`D ${path}`);
+			else if ("oid" in file) lines.push(`M 100644 ${file.oid} ${path}`);
 			else lines.push(`M ${file.executable ? "100755" : "100644"} inline ${path}`, `data ${Buffer.byteLength(file.text)}`, file.text);
 		}
 		lines.push("done", "");

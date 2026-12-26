@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-27
+- Design guides now follow you: Settings sync carries each GitHub repository's guide, the sites you named as models, and the screens you accepted or rejected, with their images, to your other computers. They go through your private sync repository only, never to your team. To keep them on one computer, turn off **Design guides** in Settings › Sync.
+
 ## 2026-12-25
 - An agent can no longer tick a plan step that another session is still working on; only that session or the project's Pilot ticks it, so a step shows as done only when it is.
 - Fixed: when the folder where an agent ran its tests has been deleted, the ship workflow now names that folder and says what to do, instead of failing with an unclear error.
@@ -166,38 +169,3 @@ The dashboard shows the same lines in Settings › What's new.
 - Behind the scenes: the ship guide now tells agents how to write the line that runs their checks so a pass counts, and to run the checks again after their last edit, which saves the retry each refused check cost.
 ## 2026-12-21
 - Fixed: Update dashboard in the omp agents app on Windows starts the new version again instead of undoing the update. A revert on 2026-12-15 had dropped this fix.
-
-## 2026-12-18
-- Projects: when a step session is done, has landed its work, and sits idle with nothing left unsaved, the dashboard now ends it on its own and notes it in the project log, so the Pilot no longer spends a turn on it.
-- Behind the scenes: ship now keeps a passing test in a repository that links one folder to another, such as yampa's skills folders, and the format check it asks for no longer cancels that pass, while a formatter that rewrites files still does. When a later command cancels a test that ran on its own, ship now names that command instead of asking to run the test alone.
-- A merge that stopped because someone pushed to its branch now lists the new commits and offers Merge new head, which merges the branch as it is now with the same method once you click it.
-- Keep rebased, under Display then Repositories on the Pull requests page, now lets you pick which pull requests it rebases when main moves: Approved only, as before, or Every pull request behind, like Rebase N behind does for you. Each push reruns CI and makes review bots such as Bugbot review again, so Every pull request behind costs more. It leaves a pull request in the merge queue alone, rebases each one once per change to main, and waits after a conflict until the branch or main moves.
-- Starter kit: the maintainer profile no longer installs the mma-mode, best-in-class, or docs-and-changelog guides. They never ran on their own, and the docs guide repeated a rule the harness already states.
-- Starter kit: the code-quality review that runs before a pull request now starts the reviewer the kit installs, so it also works on a fresh install.
-- Starter kit: the Apple design, Emil design, and beautiful shadows guides now load only when you call them by name, so they no longer compete with the interface polish guide for the same request.
-- Behind the scenes: the model routing and learning coach guides no longer load on requests they do not cover.
-- Behind the scenes: the rules for subagents that edit files now agree with each other, so competing attempts never share one checkout.
-- Behind the scenes: Poteto mode now names the right folder for past session transcripts.
-- Behind the scenes: a test now fails when a kit file tells agents to start a reviewer or helper the kit does not install.
-- Behind the scenes: before a draft pull request or the ready gate, ship counts a passing test only while the files read as when it ran, so a command, a subagent, or a changed test script that rewrites them after it means running the tests again, and putting the files back does not.
-- Behind the scenes: a ship session that runs all in one turn, as on Cursor, can now record a draft pull request or the ready gate after its tests pass.
-- Ship and land now refuse a fix that changes the test it was approved against after the fix, or changes the landing checks or the local CI map in the same branch as the fix. A change to those checks lands on its own branch and always gets the full review.
-- Starter kit: agents now read the UI SDK guide and this Mac's rules for servers, test runs, and long jobs only when a task needs them, so every session starts with about a quarter fewer standing instructions.
-- Starter kit: agents now screenshot a local app with a headless browser script that works in any repository, since the reading browser refuses local pages, and the design critic uses it too.
-- Behind the scenes: the browse script now refuses a smoke server started before the last edit, so a screenshot always shows the current code, and the smoke server refuses a port already in use instead of rebuilding another server's test data.
-- Behind the scenes: each repository can now list, by folder or file pattern, the checks a finished change must pass, and ship notes which of them did not pass after the last edit when it records a draft pull request or the ready gate, without blocking anything; omp-agents lists its agent tests, typecheck, and lint, as its agent guide asks.
-- Starter kit: asking for a review of a branch or pull request now starts a code review; the interface review runs only when you name the interface or design.
-- Behind the scenes: agents in Poteto mode no longer open pull requests themselves, agents know which question format wins in each flow, and the model guide now says that Cursor models can start subagents and ask questions.
-- Pull requests: a merged pull request now shows Later commit merged when the dashboard merged a commit pushed after you queued the merge.
-- Starter kit: the Python caches that tests leave beside the kit's scripts are no longer copied into your omp agent folder.
-- Behind the scenes: removed an old patch for omp 19.4.8 that nothing applied since the move to omp 19.7.
-- Behind the scenes: the changelog trim before each commit now trims the staged copy itself, so a commit retried after a hook refused it no longer leaves the trim out of the commit.
-- Ship's checks before a Fix CI push, a draft pull request, or the ready gate no longer count any test, typecheck, lint, or format check whose failure the rest of its command line hides, such as one piped into tail or followed by || true, unless pipefail or set -e makes the failure show.
-- Ship now keeps a pull request from opening or going live until the repository's format check, such as npm run format:check, passes after the last edit, when the repository's local CI map lists one. Three yampa pull requests failed CI's format check on 2026-12-17 after only their tests and typecheck had run.
-- A project's Pilot now checks the pull request of a step whose session ended before ticking it: it ticks the step when the pull request merged, watches it when it waits on auto-merge, and starts a fresh session only otherwise.
-- Starter kit: new worktrees made by worktree-deps.py link the main checkout's private .omp/rules folder again, so rules such as rule://front-layout resolve there. A revert on 2026-12-15 had dropped it.
-- Behind the scenes: the browse script now signs in on its own to a page of a smoke server, so agents no longer pass the dashboard or token flags there.
-- Behind the scenes: when the bash guard blocks printing the dashboard token, it now says a smoke server's page opens in the browse script with no flag.
-- Behind the scenes: when a landing fails on an error thrown between tests, the report now names that error and its test file.
-- Behind the scenes: a check of the agents' instructions no longer fails when it runs after the ship tests, so landing a change stops failing for no reason.
-- Behind the scenes: the dashboard remembers which tool call an approval is for, even after a restart.

@@ -21,7 +21,7 @@ export function childEnv(extra: Record<string, string> = {}): Record<string, str
 export interface RunOptions {
 	cwd?: string;
 	/** Written to the child's stdin; without it stdin is closed. */
-	input?: string;
+	input?: string | Uint8Array<ArrayBuffer>;
 	/** Kills the child after this long. */
 	timeoutMs?: number;
 	/** Added to this process's environment. */

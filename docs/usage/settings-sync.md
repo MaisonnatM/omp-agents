@@ -41,9 +41,13 @@
   A memory both changed keeps the latest change, or the one already on the remote when both are from the same day, and one that a machine deleted and the other changed stays, so memory never asks you to choose.
   The text it replaced stays in the history of the repository's `refs/omp/memory` or of the sync remote.
   A repository a machine does not have stays on the remote untouched, and one without a GitHub `origin` keeps its memory on its machine.
+- **Design guides** carries each GitHub repository's `.omp/design`, its guide, sources, and accepted and rejected screens with their images, to every machine that has the same repository among its workspaces.
+  A guide the repository commits already travels with it, so sync leaves it alone.
+  What each machine added to the sources or the verdicts stays; only two changes to the same lines of `guide.md`, or two images of one name, ask you to choose.
+  On a repository that does not ignore `.omp/design`, sync adds it to that checkout's `.git/info/exclude`, so it never reaches the team.
 - **Never synced** lists what stays on each machine whatever the remote holds.
   That covers omp's `agent.db` and other databases, `mcp.json`, which can hold OAuth client secrets, `secrets.yml`, key files such as `.env` or `*.pem`, session files, lock files, and the dashboard's access token, interrupted sessions, and merges.
-  Inside a synced directory, links, binary files, files over 1 MB, and files with text shaped like a token or a private key stay too, and so do the dashboard's lists while one of them holds such text; the sync names each one it left.
+  Inside a synced directory other than a design guide, whose images sync up to 10 MB each, links, binary files, files over 1 MB, and files with text shaped like a token or a private key stay too, and so do the dashboard's lists while one of them holds such text; the sync names each one it left.
   Scheduled sends, notices, and routines' runs do not sync, since they belong to this machine's sessions and runs, and neither do omp plugins, such as pstack, which the starter kit installs on each computer.
 - A path under your home directory is written as `~` on the remote: `/Users/ann/notes` in `AGENTS.md` arrives as `~/notes`, and a repository's pull choice or a workspace moves to the same path under the other machine's home.
 - A change you make here while a sync runs is kept, and the next sync sends it.
