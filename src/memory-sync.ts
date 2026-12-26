@@ -45,11 +45,11 @@ interface MemoryMerge {
 	received: boolean;
 }
 
-/** The file of the GitHub repository `root`'s `origin` names; `null` for another host or no `origin`. */
-async function memoryPath(root: string): Promise<string | null> {
+/** The `owner/name`, in lowercase, of the GitHub repository `root`'s `origin` names; `null` for another host or no `origin`. */
+export async function githubSlug(root: string): Promise<string | null> {
 	const { code, stdout } = await run(["git", "-C", root, "remote", "get-url", "origin"]);
 	const repo = code === 0 ? parseRemote(stdout) : null;
-	return repo && `memory/${repo.owner}/${repo.repo}.json`.toLowerCase();
+	return repo && `${repo.owner}/${repo.repo}`.toLowerCase();
 }
 
 function parseRemoteDoc(path: string, text: string): MemoryDoc {
@@ -72,7 +72,8 @@ export async function planMemories(
 	const skipped: SyncSkip[] = [];
 	const syncedRef = `refs/omp/memory-synced/${baseRef.slice(baseRef.lastIndexOf("/") + 1)}`;
 	for (const root of roots) {
-		const path = await memoryPath(root);
+		const slug = await githubSlug(root);
+		const path = slug && `memory/${slug}.json`;
 		const commonDir = path && placeOf(root)?.root.commonDir;
 		if (!path || !commonDir || neverSynced(path)) continue;
 		// Two clones of one repository merge in turn, so the second starts from what the first sends.

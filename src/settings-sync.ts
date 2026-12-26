@@ -13,6 +13,7 @@ import { atomicWriteText, atomicWriteTextSync, JsonFile, type ReducerFile } from
 import { ensurePrivateRepo } from "./github";
 import { canonicalJson, errorText, isNonEmpty, isObject, isSafeInteger, type Parsed, parseJson } from "./json";
 import { isRoutineMachine, parseKeptRoutineSpec, type Routine, type RoutineMachine } from "./routines";
+import { applyDesigns, DESIGN_DIR, type DesignText, planDesigns } from "./design-sync";
 import { applyMemories, planMemories } from "./memory-sync";
 import { SerialLane } from "./serial-lane";
 import type { ListKind } from "./server/list-registry";
@@ -25,7 +26,7 @@ import { AUTO_SYNC_MINUTES, DEFAULT_SYNC_SETTINGS, isSyncItemId, isSyncOutcome, 
 import type { SourceControlSettings } from "./shared/source-control";
 import { displayPathIn, type WorkspaceList } from "./shared/workspaces";
 import { parseSourceControlSettings, type SourceControl } from "./source-control";
-import { plainPath, type RepoFile, SyncRepo } from "./sync-repo";
+import { plainPath, type RepoChange, type RepoFile, SyncRepo } from "./sync-repo";
 import { isInside, isWindowsPath } from "./shared/any-path";
 
 /** `path` with `home` shortened to `~`, as every machine names it. */
@@ -461,8 +462,8 @@ export async function readLocal(items: readonly SyncItem[], places: SyncPlaces):
 			take(item.path, holdsCredential(text) ? { skip: "credential" } : { file: { text, executable: false } });
 			continue;
 		}
-		// `planMemories` reads and merges these, memory by memory.
-		if (source.kind === "project-memory") continue;
+		// `planMemories` and `planDesigns` read and merge these.
+		if (source.kind === "project-memory" || source.kind === "design-guides") continue;
 		const top = await topOf(source.path, places);
 		if (source.kind === "omp-file") {
 			take(item.path, await readText(top, places.home));
@@ -491,7 +492,7 @@ export async function readLocal(items: readonly SyncItem[], places: SyncPlaces):
 export async function applyLocal(items: readonly SyncItem[], changes: ReadonlyMap<string, Version>, places: SyncPlaces, read: ReadonlyMap<string, RepoFile>): Promise<void> {
 	for (const [path, file] of changes) {
 		const item = itemOf(items, path);
-		if (!item || item.source.kind === "project-memory") continue;
+		if (!item || item.source.kind === "project-memory" || item.source.kind === "design-guides") continue;
 		if (item.source.kind === "store") {
 			const store = places.stores[item.source.store];
 			const now = { text: canonicalJson(store.read()), executable: false };
@@ -528,7 +529,7 @@ interface SyncState {
 /** How many syncs in a row fail before the user hears of it, about six hours awake: a computer often starts or sleeps offline. */
 const FAILURES_TO_TELL = 36;
 
-/** What tells `SettingsSync` the time and the repositories whose memory it carries, and who hears that its settings or last outcome changed. */
+/** What tells `SettingsSync` the time and the repositories whose memory and design guide it carries, and who hears that its settings or last outcome changed. */
 interface SyncHooks {
 	changed(): void;
 	now(): number;
@@ -641,8 +642,8 @@ export class SettingsSync {
 		// With the branch gone from the remote, nothing was applied from it: the next commit starts it again from this machine.
 		const baseCommit = head ? await repo.resolve(baseRef) : null;
 		const [base, remoteFiles, local] = await Promise.all([
-			baseCommit ? repo.files(baseCommit) : new Map<string, RepoFile>(),
-			head ? repo.files(head) : new Map<string, RepoFile>(),
+			baseCommit ? repo.files(baseCommit, DESIGN_DIR) : new Map<string, RepoFile>(),
+			head ? repo.files(head, DESIGN_DIR) : new Map<string, RepoFile>(),
 			readLocal(items, this.#places),
 		]);
 		// Windows keeps no execute bit, so a file there keeps the one sync last carried for it, as a Mac's chmod left it.
@@ -651,9 +652,14 @@ export class SettingsSync {
 		}
 		const at = this.#hooks.now();
 		const plan = planSync({ items, base, local: local.files, remote: remoteFiles, skipped: local.skipped.map(skip => skip.path), choices });
-		if (plan.conflicts) return { kind: "conflict", at, conflicts: plan.conflicts, skipped: local.skipped };
+		const carries = (kind: "project-memory" | "design-guides"): boolean => items.some(item => item.source.kind === kind);
+		const repositories = carries("project-memory") || carries("design-guides") ? await this.#hooks.repositories() : [];
+		const designText: DesignText = { portable: text => portableText(text, this.#places.home), holdsCredential };
+		const design = await planDesigns(carries("design-guides") ? repositories : [], repo, head, baseRef, choices, designText);
+		const conflicts = [...(plan.conflicts ?? []), ...design.conflicts];
+		if (plan.conflicts || conflicts.length > 0) return { kind: "conflict", at, conflicts, skipped: [...local.skipped, ...design.skipped] };
 		if (unattended) {
-			const deletes = [...plan.toRemote].flatMap(([path, file]) => (file === null ? [path] : []));
+			const deletes = [...plan.toRemote, ...design.toRemote].flatMap(([path, file]) => (file === null ? [path] : []));
 			if (deletes.length > MAX_AUTO_DELETES) return { kind: "held", at, deletes };
 		}
 		// A merged list may not be in the form its store keeps, such as projects in their order, so each side gets that form.
@@ -669,19 +675,21 @@ export class SettingsSync {
 			if (!same(settled, local.files.get(path))) plan.toLocal.set(path, settled);
 			if (!same(settled, remoteFiles.get(path))) plan.toRemote.set(path, settled);
 		}
-		const carriesMemory = items.some(item => item.source.kind === "project-memory");
-		const memory = await planMemories(carriesMemory ? await this.#hooks.repositories() : [], remoteFiles, baseRef, holdsCredential);
-		for (const [path, file] of memory.toRemote) plan.toRemote.set(path, file);
+		const memory = await planMemories(carries("project-memory") ? repositories : [], remoteFiles, baseRef, holdsCredential);
+		const toRemote = new Map<string, RepoChange>([...plan.toRemote, ...memory.toRemote, ...design.toRemote]);
 		// Pushing before writing here means a sync that stops halfway leaves this machine as the next sync expects to find it.
 		let applied = head;
-		if (plan.toRemote.size > 0) {
-			applied = await repo.commit(head, plan.toRemote, `Sync from ${hostname()}`);
+		if (toRemote.size > 0) {
+			applied = await repo.commit(head, toRemote, `Sync from ${hostname()}`);
 			await repo.push(applied, branch);
 		}
 		await applyLocal(items, plan.toLocal, this.#places, local.files);
 		applyMemories(memory.repos);
-		if (applied) await repo.setRef(baseRef, applied);
-		const received = new Set([...plan.toLocal.keys(), ...memory.repos.filter(entry => entry.received).map(entry => entry.path)]);
-		return { kind: "synced", at, received: [...received].sort(), sent: [...plan.toRemote.keys()].sort(), skipped: [...local.skipped, ...memory.skipped] };
+		if (applied) {
+			await applyDesigns(design.repos, repo, applied, designText);
+			await repo.setRef(baseRef, applied);
+		}
+		const received = new Set([...plan.toLocal.keys(), ...memory.repos.filter(entry => entry.received).map(entry => entry.path), ...design.repos.flatMap(entry => [...entry.toLocal.keys()])]);
+		return { kind: "synced", at, received: [...received].sort(), sent: [...toRemote.keys()].sort(), skipped: [...local.skipped, ...memory.skipped, ...design.skipped] };
 	}
 }

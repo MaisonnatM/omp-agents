@@ -5,15 +5,15 @@
 import { arrayOf, fields, type Guard, isNumber, isObject, isString, nullable, oneOf, type Parsed, tagged } from "../json";
 import { parseRemote } from "./github";
 
-export const SYNC_ITEM_IDS = ["omp-config", "omp-agents-md", "omp-append-system", "omp-skills", "omp-rules", "omp-agents", "omp-commands", "omp-extensions", "source-control", "preferences", "workspaces", "routines", "projects", "project-memory"] as const;
+export const SYNC_ITEM_IDS = ["omp-config", "omp-agents-md", "omp-append-system", "omp-skills", "omp-rules", "omp-agents", "omp-commands", "omp-extensions", "source-control", "preferences", "workspaces", "routines", "projects", "project-memory", "design-guides"] as const;
 export type SyncItemId = (typeof SYNC_ITEM_IDS)[number];
 export const isSyncItemId = oneOf(SYNC_ITEM_IDS);
 
 /** A store the server holds, which sync reads and writes through its `SyncStore` rather than as a file. */
 export type SyncStoreId = "source-control" | "preferences" | "workspaces" | "routines" | "projects";
 
-/** Where an item lives on this machine: a file or a directory under omp's agent directory, a store the server holds, or each repository's project memory. */
-export type SyncSource = { kind: "omp-file"; path: string } | { kind: "omp-tree"; path: string } | { kind: "store"; store: SyncStoreId } | { kind: "project-memory" };
+/** Where an item lives on this machine: a file or a directory under omp's agent directory, a store the server holds, or each repository's project memory or design guide. */
+export type SyncSource = { kind: "omp-file"; path: string } | { kind: "omp-tree"; path: string } | { kind: "store"; store: SyncStoreId } | { kind: "project-memory" } | { kind: "design-guides" };
 
 export interface SyncItem {
 	id: SyncItemId;
@@ -69,6 +69,14 @@ export const SYNC_ITEMS: readonly SyncItem[] = [
 		path: "memory",
 		source: { kind: "project-memory" },
 		json: true,
+	},
+	{
+		id: "design-guides",
+		label: "Design guides",
+		detail: "Each GitHub repository's guide, sources, and accepted and rejected screens, on every machine that has it",
+		path: "design",
+		source: { kind: "design-guides" },
+		json: false,
 	},
 ];
 
