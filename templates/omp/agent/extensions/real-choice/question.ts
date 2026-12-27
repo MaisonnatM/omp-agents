@@ -1,7 +1,8 @@
 /** The words one question may take, its options included. */
 export const QUESTION_WORDS = 60;
 
-const ADVICE = /\((?:recommended|recommandée?|conseillée?)(?=[\s,;:)])|\b(?:I recommend|my advice|je recommande|je conseille|mon avis)\b/i;
+/** Words that push the user toward one answer. */
+export const ADVICE = /\((?:recommended|recommandée?|conseillée?)(?=[\s,;:)])|\b(?:I recommend|my advice|je recommande|je conseille|mon avis)\b/i;
 const UNSURE = /je ne sais pas|(?:I['’]m )?not sure|I don['’]t know/gi;
 
 /**
