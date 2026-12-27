@@ -690,6 +690,7 @@ export class SettingsSync {
 			await repo.setRef(baseRef, applied);
 		}
 		const received = new Set([...plan.toLocal.keys(), ...memory.repos.filter(entry => entry.received).map(entry => entry.path), ...design.repos.flatMap(entry => [...entry.toLocal.keys()])]);
-		return { kind: "synced", at, received: [...received].sort(), sent: [...toRemote.keys()].sort(), skipped: [...local.skipped, ...memory.skipped, ...design.skipped] };
+		const deleted = [...plan.toLocal, ...design.repos.flatMap(entry => [...entry.toLocal]), ...toRemote].flatMap(([path, file]) => (file === null ? [path] : []));
+		return { kind: "synced", at, received: [...received].sort(), sent: [...toRemote.keys()].sort(), deleted: deleted.sort(), skipped: [...local.skipped, ...memory.skipped, ...design.skipped] };
 	}
 }

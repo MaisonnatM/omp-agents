@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { applyDesigns, planDesigns } from "./design-sync";
 import { runChecked } from "./proc";
 import { SettingsSync, type SyncStore } from "./settings-sync";
-import type { SyncStoreId } from "./shared/settings-sync";
+import type { SyncOutcome, SyncStoreId } from "./shared/settings-sync";
 import { SyncRepo } from "./sync-repo";
 
 const dirs: string[] = [];
@@ -79,6 +79,33 @@ describe("design guide sync", () => {
 		expect(get(a.repo, "sources.md").split("\n").filter(line => line.startsWith("- ")).length).toBe(3);
 		expect(get(b.repo, "sources.md")).toBe(get(a.repo, "sources.md"));
 		expect(existsSync(at(a.repo, "examples/ok.png"))).toBe(false);
+	});
+
+	test("reports which files a sync deleted, on the machine that deleted them and on the other", async () => {
+		const { a, b } = await pair();
+		const agents = (home: string): string => join(home, "omp", "AGENTS.md");
+		mkdirSync(dirname(agents(a.home)), { recursive: true });
+		writeFileSync(agents(a.home), "# Rules\n");
+		expect(await a.last()).toMatchObject({ kind: "synced", deleted: [] });
+		expect(await b.last()).toMatchObject({ kind: "synced", deleted: [] });
+		rmSync(at(b.repo, "sources.md"));
+		rmSync(agents(b.home));
+		put(b.repo, "guide.md", "# Guide\n\nCalmer.\n\nWide.\n");
+		const changed = [`${P}/guide.md`, `${P}/sources.md`, "omp/AGENTS.md"];
+		const deleted = [`${P}/sources.md`, "omp/AGENTS.md"];
+		expect(await b.last()).toMatchObject({ kind: "synced", received: [], sent: changed, deleted });
+		expect(await a.last()).toMatchObject({ kind: "synced", received: changed, sent: [], deleted });
+		expect(existsSync(at(a.repo, "sources.md"))).toBe(false);
+		expect(existsSync(agents(a.home))).toBe(false);
+	});
+
+	test("keeps a last sync saved before deletions were reported, so automatic syncs go on", async () => {
+		const { a } = await pair();
+		const file = join(a.home, "old-sync.json");
+		const last = { kind: "synced", at: 1, received: [`${P}/guide.md`], sent: [], skipped: [] };
+		writeFileSync(file, JSON.stringify({ settings: a.sync.answer().settings, last, failures: 0 }));
+		const sync = new SettingsSync(file, join(a.home, "old.git"), { omp: join(a.home, "omp"), home: a.home, stores });
+		expect(sync.answer().last).toEqual(last as SyncOutcome);
 	});
 
 	test("merges changes to different parts of guide.md, and asks about the same lines", async () => {
