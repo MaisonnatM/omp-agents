@@ -36,16 +36,22 @@ type Pending = "save" | "sync" | "create";
 /** A write the tab sends: the control that sent it, the request, and what clears once it lands. */
 type SyncWrite = { of: Pending; request: () => Promise<SyncAnswer>; done: () => void };
 
-function Paths({ verb, paths }: { verb: string; paths: string[] }) {
+/** A count of `paths` that opens their list, with those in `deleted` marked. */
+function Paths({ verb, paths, deleted = [] }: { verb: string; paths: string[]; deleted?: string[] }) {
 	if (paths.length === 0) return null;
+	const gone = paths.filter(path => deleted.includes(path)).length;
 	return (
 		<details className="text-xs">
 			<summary className="cursor-pointer text-muted-foreground">
 				{verb} {paths.length} {paths.length === 1 ? "file" : "files"}
+				{gone > 0 && `, ${gone} deleted`}
 			</summary>
-			<ul className="mt-1 max-h-60 space-y-0.5 overflow-auto font-mono text-muted-foreground">
+			<ul className="mt-1 max-h-60 space-y-0.5 overflow-auto text-muted-foreground">
 				{paths.map(path => (
-					<li key={path}>{path}</li>
+					<li key={path}>
+						<span className="font-mono">{path}</span>
+						{deleted.includes(path) && ", deleted"}
+					</li>
 				))}
 			</ul>
 		</details>
@@ -155,8 +161,8 @@ function LastSync({ last }: { last: SyncOutcome | null }) {
 					<p role="status" className="text-xs text-muted-foreground">
 						Synced {ago(last.at)}.{last.received.length + last.sent.length === 0 && " Nothing changed."}
 					</p>
-					<Paths verb="Received" paths={last.received} />
-					<Paths verb="Sent" paths={last.sent} />
+					<Paths verb="Received" paths={last.received} deleted={last.deleted} />
+					<Paths verb="Sent" paths={last.sent} deleted={last.deleted} />
 					<Skipped skipped={last.skipped} />
 				</div>
 			);

@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-27
+- Settings › Sync now says which files the last sync deleted: the count reads "Received 4 files, 1 deleted", and the list marks each deleted file. Before, a deleted file looked like one you had just received.
 - Design guides now follow you: Settings sync carries each GitHub repository's guide, the sites you named as models, and the screens you accepted or rejected, with their images, to your other computers. They go through your private sync repository only, never to your team. To keep them on one computer, turn off **Design guides** in Settings › Sync.
 
 ## 2026-12-25

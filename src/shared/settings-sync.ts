@@ -2,7 +2,7 @@
  * Settings › Sync: what carries between machines through a Git repository of the user's, and what never does.
  * The registry is data, so the server, the page, and the docs read one list.
  */
-import { arrayOf, fields, type Guard, isNumber, isObject, isString, nullable, oneOf, type Parsed, tagged } from "../json";
+import { arrayOf, fields, type Guard, isNumber, isObject, isString, nullable, oneOf, optional, type Parsed, tagged } from "../json";
 import { parseRemote } from "./github";
 
 export const SYNC_ITEM_IDS = ["omp-config", "omp-agents-md", "omp-append-system", "omp-skills", "omp-rules", "omp-agents", "omp-commands", "omp-extensions", "source-control", "preferences", "workspaces", "routines", "projects", "project-memory", "design-guides"] as const;
@@ -126,11 +126,12 @@ export interface SyncConflict {
 }
 
 /**
- * What the last sync did: the files it changed here (`received`) and on the remote (`sent`). One that ran on its own is
+ * What the last sync did: the files it changed here (`received`) and on the remote (`sent`), and which of both it
+ * `deleted`, absent from an outcome an older version saved. One that ran on its own is
  * `held` when it would have deleted more than {@link MAX_AUTO_DELETES} files, `deletes`, from the remote; it changed nothing.
  */
 export type SyncOutcome =
-	| { kind: "synced"; at: number; received: string[]; sent: string[]; skipped: SyncSkip[] }
+	| { kind: "synced"; at: number; received: string[]; sent: string[]; deleted?: string[]; skipped: SyncSkip[] }
 	| { kind: "conflict"; at: number; conflicts: SyncConflict[]; skipped: SyncSkip[] }
 	| { kind: "held"; at: number; deletes: string[] }
 	| { kind: "failed"; at: number; error: string };
@@ -183,7 +184,7 @@ const isSkip: Guard<SyncSkip> = fields<SyncSkip>({ path: isString, reason: oneOf
 const isConflict: Guard<SyncConflict> = fields<SyncConflict>({ path: isString, item: isSyncItemId, local: nullable(isString), remote: nullable(isString) });
 
 export const isSyncOutcome: Guard<SyncOutcome> = tagged<SyncOutcome, "kind">("kind", {
-	synced: { at: isNumber, received: arrayOf(isString), sent: arrayOf(isString), skipped: arrayOf(isSkip) },
+	synced: { at: isNumber, received: arrayOf(isString), sent: arrayOf(isString), deleted: optional(arrayOf(isString)), skipped: arrayOf(isSkip) },
 	conflict: { at: isNumber, conflicts: arrayOf(isConflict), skipped: arrayOf(isSkip) },
 	held: { at: isNumber, deletes: arrayOf(isString) },
 	failed: { at: isNumber, error: isString },
