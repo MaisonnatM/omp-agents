@@ -60,18 +60,26 @@ export function portableProjects(list: ProjectList): CarriedProject[] {
 	}));
 }
 
-/** `list` with exactly `projects` as its projects, each keeping the sessions, the log, the steps' sessions, and the Pilot this machine had in it; the same object when nothing changes. */
+/** `list` with exactly `projects` as its projects, each keeping the sessions, the log, the steps' sessions, the Pilot, and the notice when done this machine had in it; the same object when nothing changes. */
 export function withProjects(list: ProjectList, projects: readonly CarriedProject[]): ProjectList {
 	const here = new Map(list.projects.map(project => [project.id, project]));
 	const next: ProjectList = {
 		projects: projects.map((carried): Project => {
 			const local = here.get(carried.id);
 			const working = new Map(local?.steps.flatMap(step => (step.sessionId ? [[step.id, step.sessionId]] : [])));
-			const steps = carried.steps.map(({ id, text, done, parentId }): ProjectStep => {
-				const sessionId = working.get(id);
-				return { id, text, done, ...(parentId === undefined ? {} : { parentId }), ...(sessionId ? { sessionId } : {}) };
+			// Only the remote's session is dropped, so a field a step gains later is carried too.
+			const steps = (carried.steps as ProjectStep[]).map(({ sessionId: _, ...step }): ProjectStep => {
+				const sessionId = working.get(step.id);
+				return { ...step, ...(sessionId ? { sessionId } : {}) };
 			});
-			return { ...carried, steps, log: local?.log ?? [], sessionIds: local?.sessionIds ?? [], ...(local?.pilot ? { pilot: local.pilot } : {}) };
+			return {
+				...carried,
+				steps,
+				log: local?.log ?? [],
+				sessionIds: local?.sessionIds ?? [],
+				...(local?.pilot ? { pilot: local.pilot } : {}),
+				...(local?.notifyWhenDone ? { notifyWhenDone: true } : {}),
+			};
 		}),
 	};
 	return Bun.deepEquals(next, list) ? list : next;
