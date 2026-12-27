@@ -38,3 +38,11 @@ test("a synced plan keeps this machine's sessions on its steps, its log, and its
 	]);
 	expect([merged.log, merged.sessionIds]).toEqual([here.log, here.sessionIds]);
 });
+
+test("a sync that changes one step keeps every step's description and this machine's notice when done", () => {
+	const described: Project = { ...here, notifyWhenDone: true, steps: here.steps.map(step => ({ ...step, description: `What ${step.text} covers` })) };
+	const before: ProjectList = { projects: [described] };
+	expect(withProjects(before, portableProjects(before))).toBe(before);
+	const remote = portableProjects(before).map(project => ({ ...project, steps: project.steps.map(step => ({ ...step, done: true })) }));
+	expect(withProjects(before, remote).projects[0]).toEqual({ ...described, steps: described.steps.map(step => ({ ...step, done: true })) });
+});
