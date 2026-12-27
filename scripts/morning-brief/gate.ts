@@ -39,6 +39,9 @@ const READERS = ["read", "grep", "glob", "wait", "todo"];
 /** An address outside this computer, which `read` and `grep` would fetch, or hand to an MCP server when it is `name:rest`. */
 const REMOTE = /(?:^|[\s;,"'`@<(\[{])(?!(?:session|history|git|local|skill):\/\/)(?:www\.|[a-z][\w+.-]*:(?![-\d]|raw\b|$))|(?!(?:session|history|git|local|skill):)\b[\w+.-]+:\/|:\d+\//i;
 
+/** One session's transcript, whose options read like `name:rest`. */
+const TRANSCRIPT = /^(?:session|history):\/\/[\w-]+(?:\?[\w=&:,-]*)?$/;
+
 /** The programs bash may run: none of them writes, sends, or runs another one without an option {@link ACTS} names. */
 const PROGRAMS = ["cat", "cd", "cut", "echo", "grep", "head", "jq", "ls", "rg", "tail", "tr"];
 const GIT_READS = ["blame", "diff", "grep", "log", "ls-tree", "merge-base", "rev-list", "rev-parse", "show"];
@@ -82,7 +85,8 @@ function onlyReads(line: string): boolean {
 
 /** Why the session writing the brief of `dir` may not make this call, or `undefined` when it may. */
 export function callRefusal(dir: string, tool: string, input: Record<string, unknown>): string | undefined {
-	if (READERS.includes(tool) && !REMOTE.test(String(input.path ?? ""))) return undefined;
+	const path = String(input.path ?? "");
+	if (READERS.includes(tool) && (TRANSCRIPT.test(path) || !REMOTE.test(path))) return undefined;
 	const check = `bun scripts/morning-brief.ts check ${dir}`;
 	// Its other fields start a service, or probe a host.
 	const onlyCommand = Object.keys(input).every(key => key === "command" || key === "timeout");

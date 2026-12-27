@@ -168,7 +168,7 @@ test("the session that writes a brief reads, and writes its draft only", () => {
 	const dir = folder("calls");
 	const refused = (tool: string, input: Record<string, unknown> = {}) => callRefusal(dir, tool, input) !== undefined;
 	const runs = (command: string) => !refused("bash", { command });
-	expect([refused("read", { path: `${dir}/facts.md:1-50` }), refused("read", { path: `${dir}/facts.md:raw:237-380` }), refused("read", { path: "session://01a2?turns=-2" }), refused("write", { path: join(dir, "draft.json") })]).toEqual(Array(4).fill(false));
+	expect([refused("read", { path: `${dir}/facts.md:1-50` }), refused("read", { path: `${dir}/facts.md:raw:237-380` }), refused("read", { path: "session://01a2-b6?turns=-1&detail=user:brief,assistant:full" }), refused("write", { path: join(dir, "draft.json") })]).toEqual(Array(4).fill(false));
 	for (const command of [
 		"git -C ~/code/lamp log --oneline --format='%h %s' | head -5",
 		"cd ~/code/lamp && git show abc 2>/dev/null; rg 'a > b' src 2>&1",
