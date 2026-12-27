@@ -37,27 +37,59 @@ export function checked(dir: string): { text: string; facts: Facts } | { faults:
 
 const READERS = ["read", "grep", "glob", "wait", "todo"];
 /** An address outside this computer, which `read` and `grep` would fetch. */
-const REMOTE = /(?!(?:session|history|git|local|skill):)\b[\w+.-]+:\/\/|:\d+\//;
-/** Signs that hide a command from {@link READS}, or that change how the shell reads quotes. */
-const HIDES = /[\\#`]|\$\(/;
-/** Options that run a program or write a file, and an option whose name is partly quoted. */
-const ACTS = /--(?:pre(?!tty)|hostname-bin|output|op|ext)|\s-\w*O|-[\w-]*''/;
-const READS = /^(?:do )?(?:(?:cat|cd|cut|echo|grep|head|jq|ls|rg|tail|tr|wc)(?:\s|$)|sed -n '' |sed -n [\d,]+p |git (?:-C \S+ )?(?:--no-pager )?(?:blame|diff|grep|log|ls-tree|merge-base|rev-list|rev-parse|show)(?:\s|$)|for \w+ in\s|done$)/;
+const REMOTE = /(?!(?:session|history|git|local|skill):)\b[\w+.-]+:\/\/|:\d+\/|(?:^|[;\s])(?:www\.|https?:)/i;
 
-/** Whether every part of `command` only reads: a list of what may run, since what could send or write has no end. */
-function onlyReads(command: string): boolean {
-	if (HIDES.test(command) || /sed -n (['"])(?![\d,;p ]+\1)/.test(command)) return false;
-	const bare = command.replace(/'[^']*'|"[^"]*"/g, "''").replace(/2>&1|[12&]?>\s*\/dev\/null(?=\s|[;|&]|$)/g, "");
-	return !ACTS.test(command) && !ACTS.test(bare) && !/[<>]/.test(bare) && bare.split(/[;|&\n]+/).every(part => part.trim() === "" || READS.test(part.trim()));
+/** The programs bash may run: none of them writes, sends, or runs another one without an option {@link ACTS} names. */
+const PROGRAMS = ["cat", "cd", "cut", "echo", "grep", "head", "jq", "ls", "rg", "tail", "tr", "wc"];
+const GIT_READS = ["blame", "diff", "grep", "log", "ls-tree", "merge-base", "rev-list", "rev-parse", "show"];
+/** Options that run a program or write a file, in the shortened forms git takes too. */
+const ACTS = /^--(?:pre(?!tty)|hostname-bin|o(?!neline$|nly-matching$)|ext)|^-\w*O/;
+/** An address, which omp's own `cat` and `ls` would open. */
+const ADDRESS = /:\/|^www\./i;
+/** A quoted text, a bare one, the end of a command, or a blank. What the shell would expand matches none of them. */
+const PIECES = /'([^']*)'|"([^"$`\\]*)"|([^\s'"$`\\#{}()<>;|&]+)|([;|&\n]+)|[^\S\n]+/gy;
+
+/** The commands of a shell line, each as the words its program gets, or `null` when the shell would expand or redirect something. */
+function commandsIn(line: string): string[][] | null {
+	const commands: string[][] = [[]];
+	let inWord = false;
+	let read = 0;
+	for (const [piece, single, double, bare, end] of line.matchAll(PIECES)) {
+		read += piece.length;
+		const words = commands.at(-1)!;
+		const text = single ?? double ?? bare;
+		if (text === undefined) {
+			inWord = false;
+			if (end !== undefined) commands.push([]);
+		} else {
+			words.push(inWord ? words.pop()! + text : text);
+			inWord = true;
+		}
+	}
+	return read === line.length ? commands.filter(words => words.length > 0) : null;
+}
+
+/** Whether every command of `line` only reads this computer: a list of what may run, since what could send or write has no end. */
+function onlyReads(line: string): boolean {
+	const commands = commandsIn(line.replace(/(?<=\s)2>(?:&1|\s?\/dev\/null)(?=[\s;|&]|$)/g, ""));
+	return commands?.every(([program, ...words]) => {
+		if (words.some(word => ACTS.test(word) || ADDRESS.test(word))) return false;
+		if (program !== "git") return PROGRAMS.includes(program!);
+		while (words[0] === "-C" || words[0] === "--no-pager") words.splice(0, words[0] === "-C" ? 2 : 1);
+		return GIT_READS.includes(words[0] ?? "");
+	}) ?? false;
 }
 
 /** Why the session writing the brief of `dir` may not make this call, or `undefined` when it may. */
 export function callRefusal(dir: string, tool: string, input: Record<string, unknown>): string | undefined {
 	if (READERS.includes(tool) && !REMOTE.test(String(input.path ?? ""))) return undefined;
 	const check = `bun scripts/morning-brief.ts check ${dir}`;
-	if (tool === "bash" && typeof input.command === "string" && (input.command.trim() === check || onlyReads(input.command))) return undefined;
-	if (tool === "write" && typeof input.path === "string" && resolve(input.path).startsWith(dir + sep)) return undefined;
-	return `The morning brief only reads this computer, and writes in ${dir} with write. In bash, run \`${check}\` alone, or git log, show, diff and grep, rg, cat, head, tail, sed -n, jq, joined with pipes and \`;\`, with no backslash, #, $(…), or redirect to a file.`;
+	// Its other fields start a service, or probe a host.
+	const onlyCommand = Object.keys(input).every(key => key === "command" || key === "timeout");
+	if (tool === "bash" && onlyCommand && typeof input.command === "string" && (input.command.trim() === check || onlyReads(input.command))) return undefined;
+	// The facts and the outcome beside the draft are what holds the session, so it writes neither.
+	if (tool === "write" && input.path === join(dir, "draft.json")) return undefined;
+	return `The morning brief only reads this computer, and writes ${join(dir, "draft.json")} with write. In bash, give only command and timeout: \`${check}\` alone, or git log, show, diff and grep, rg, cat, head, tail, jq, joined with pipes and \`;\`. Outside single quotes, use no $, backslash, #, braces, parentheses, loop, address, or redirect to a file.`;
 }
 
 /**

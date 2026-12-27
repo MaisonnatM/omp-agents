@@ -75,6 +75,7 @@ export const render = (draft: Draft, facts: Pick<Facts, "from">): string => [`**
 
 const MORE_ADVICE = /\b(?:il vaut mieux|mieux vaut|le plus sage|le mieux (?:est|serait)|de préférence|je (?:te )?(?:conseille|suggère|recommande|propose)|à privilégier|idéalement)\b|(?:recommandé|conseillé)e?s?(?![\p{L}])/iu;
 const LIVE = /en ligne|en production|en prod\b|déployé/i;
+const NEXT_VERSION = /prochaine version|pas encore/i;
 const NOT_LIVE = /\b(?:pas|rien|jamais|aucune?|ni|avant)\b/i;
 /** What belongs in the sources: code marks, commit and session ids, and file names. */
 const CODE = /`|\*\*|\]\(|https?:|\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b|[\w-]+\.(?:tsx?|jsx?|mjs|json|md|py|rs|gd|cs|sh|ya?ml|sql|toml)\b/i;
@@ -136,6 +137,7 @@ export function refusals(draft: Draft, facts: Facts): string[] {
 			const where = `changed line ${index + 1}`;
 			checkText(where, text);
 			checkSources(where, sources);
+			if (!NEXT_VERSION.test(text) && sources.some(source => source.startsWith("commit:") && known.unreleased.some(sha => sha.startsWith(source.slice("commit:".length))))) fault(where, "no version holds one of its commits yet; say « Dans la prochaine version »");
 			if (sources.length > 0 && !sources.some(source => /^(?:commit|decision):/.test(source))) fault(where, "a change needs a commit or a decision as a source, since a session may tell of work that never landed");
 		}
 

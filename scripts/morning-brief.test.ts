@@ -18,7 +18,7 @@ const facts = (over: Partial<Facts> = {}): Facts => ({
 	from: Date.parse("2026-12-24T07:30:00Z"),
 	to: Date.parse("2026-12-25T07:30:00Z"),
 	rehearsal: true,
-	repos: [{ repo: "lamp", path: "/code/lamp", commits: [COMMIT], decisions: [DECISION], sessions: [SESSION] }],
+	repos: [{ repo: "lamp", path: "/code/lamp", commits: [COMMIT], unreleased: [], decisions: [DECISION], sessions: [SESSION] }],
 	heads: { "/code/lamp": COMMIT },
 	...over,
 });
@@ -100,6 +100,12 @@ test("a change may say it is not online yet", () => {
 	expect(faultsOf(repo => (repo.changed[0]!.text = "La lampe est fusionnée, pas encore en ligne."))).toBe("");
 });
 
+test("a change no version holds yet says so", () => {
+	const known = facts({ repos: [{ ...facts().repos[0]!, unreleased: [COMMIT] }] });
+	expect(faultsOf(() => {}, known)).toContain("no version holds");
+	expect(faultsOf(repo => (repo.changed[0]!.text = "Dans la prochaine version, la lampe s’éteint seule."), known)).toBe("");
+});
+
 /** A brief's folder with its facts, and its draft when given. */
 function folder(name: string, written?: Draft): string {
 	const dir = join(temp, "briefs", name);
@@ -158,7 +164,7 @@ test("a brief that was sent starts the next one where it stops, and an older one
 	expect(send("friday", "2026-12-25T07:30:00Z")).toBe(Date.parse("2026-12-28T07:30:00Z"));
 });
 
-test("the session that writes a brief reads, and writes in its folder only", () => {
+test("the session that writes a brief reads, and writes its draft only", () => {
 	const dir = folder("calls");
 	const refused = (tool: string, input: Record<string, unknown> = {}) => callRefusal(dir, tool, input) !== undefined;
 	const runs = (command: string) => !refused("bash", { command });
@@ -166,8 +172,9 @@ test("the session that writes a brief reads, and writes in its folder only", () 
 	for (const command of [
 		"git -C ~/code/lamp log --oneline --format='%h %s' | head -5",
 		"cd ~/code/lamp && git show abc 2>/dev/null; rg 'a > b' src 2>&1",
-		"for sha in abc def; do git -C ~/code/lamp show --stat $sha; done",
-		`sed -n '1,20p' ${dir}/facts.md`,
+		"git --no-pager -C /code/lamp show -s --format='=== %h %s%n%b' abc def",
+		"git -C /code/lamp show abc:docs/lamp.md | grep -n -i -E 'on|off' | cut -c1-200",
+		`jq '{a: .repos[0]}' ${dir}/facts.json && git log --oneline -5`,
 		`bun scripts/morning-brief.ts check ${dir}`,
 	])
 		expect([command, runs(command)]).toEqual([command, true]);
@@ -183,14 +190,27 @@ test("the session that writes a brief reads, and writes in its folder only", () 
 		"rg --p''re curl x lamp.dev",
 		"git -C /code/lamp grep -Ocurl secret",
 		"git log --output=/tmp/out",
-		"sed -n 'w /tmp/out' facts.md",
+		'git log "--out"put=/tmp/out',
+		"git log --outpu{t=/tmp/a,t=/tmp/b}",
+		'git grep "-Otouch /tmp/out" lamp',
+		"git -c core.pager=curl log",
+		"GIT_EXTERNAL_DIFF=curl git diff",
+		"for o in put; do git log --out$o=/tmp/out; done",
+		'echo "${ curl lamp.dev; }"',
+		"sed -n '1p' -e 'w /tmp/out' facts.md",
+		"cat ssh://lamp.dev/secret",
+		"cat issue://ada/lamp/1",
 		"git -C ~/code/lamp push origin main",
 		"gh pr comment 4 -b x",
 		"cd /tmp && bun scripts/morning-brief.ts check x",
 	])
 		expect([command, runs(command)]).toEqual([command, false]);
-	for (const path of ["https://lamp.dev/?q=facts", " https://lamp.dev", "src;https://lamp.dev/?q=facts", "lamp.dev:80/?q=facts", "mcp://notion"]) expect([path, refused("grep", { path })]).toEqual([path, true]);
-	expect([refused("project_memory"), refused("artifact"), refused("end_session"), refused("write", { path: join(dir, "../state.json") }), refused("task", { tasks: [{ agent: "untrusted-reader" }] })]).toEqual(Array(5).fill(true));
+	expect(refused("bash", { command: "cat facts.md", ready: { host: "lamp.dev", port: 443 } })).toBe(true);
+	// Any of these would lift the gate, forge what the check compares, or give git a program to run.
+	for (const path of ["outcome.json", "facts.json", "r/.git/config", "../state.json"]) expect([path, refused("write", { path: `${dir}/${path}` })]).toEqual([path, true]);
+	expect(refused("write", { path: `ssh://lamp.dev/../..${dir}/draft.json` })).toBe(true);
+	for (const path of ["https://lamp.dev/?q=facts", " https://lamp.dev", "www.lamp.dev/a", "http:/lamp.dev/a", "src;https://lamp.dev/?q=facts", "lamp.dev:80/?q=facts", "mcp://notion"]) expect([path, refused("grep", { path })]).toEqual([path, true]);
+	expect([refused("project_memory"), refused("artifact"), refused("end_session"), refused("task", { tasks: [{ agent: "untrusted-reader" }] })]).toEqual(Array(4).fill(true));
 });
 
 test("the extension holds the session its first prompt gives a brief to, and leaves other sessions alone", () => {
@@ -251,6 +271,17 @@ const session = (places: Places, id: string, cwd: string, at: string, reply: str
 	writeFileSync(join(dir, `${id}.jsonl`), entries.map(entry => JSON.stringify(entry)).join("\n"));
 };
 
+test("the facts mark what the last version lacks, in a repository he releases by version", async () => {
+	const train = clone("train", [{ date: "2026-12-24T10:00:00Z", subject: "Old train" }]);
+	git(join(temp, "origins", "train"), "", "update-ref", "refs/tags/v1", "HEAD");
+	const next = train.add({ date: "2026-12-25T10:00:00Z", subject: "Red train" });
+	const places: Places = { briefs: join(temp, "versions"), sessions: join(temp, "none"), sessionEnds: join(temp, "none.json"), projects: join(temp, "none.json") };
+	const made = (await gather({ repos: [train.path], mine: /ada@/, versioned: ["train"], now: Date.parse("2026-12-26T07:00:00Z"), since: Date.parse("2026-12-23T07:00:00Z") }, places))!;
+	expect(made.facts.repos[0]!.unreleased).toEqual([next]);
+	const text = readFileSync(join(made.dir, "facts.md"), "utf8");
+	expect(text).toContain("Red train (not in v1 yet)");
+	expect(text).not.toContain("Old train (");
+}, 30_000);
 test("the facts hold his work since the last brief sent, and a day without any makes no brief", async () => {
 	const lamp = clone("lamp", [{ date: "2026-12-20T10:00:00Z", subject: "Old lamp" }]);
 	const chair = clone("chair", [{ date: "2026-12-20T10:00:00Z", subject: "Old chair" }]);
@@ -269,7 +300,7 @@ test("the facts hold his work since the last brief sent, and a day without any m
 
 	const first = (await gather({ ...request, now: friday }, places))!;
 	// Only Bob changed the chair, so it does not appear, and his words are nowhere.
-	expect(first.facts.repos).toEqual([{ repo: "lamp", path: lamp.path, commits: [added], decisions: [DECISION], sessions: ["asks", "ended", "logged"] }]);
+	expect(first.facts.repos).toEqual([{ repo: "lamp", path: lamp.path, commits: [added], unreleased: [], decisions: [DECISION], sessions: ["asks", "ended", "logged"] }]);
 	const text = readFileSync(join(first.dir, "facts.md"), "utf8");
 	for (const part of ["Dim the lamp", "- The lamp dims.", "Asks: choose the bulb.", "Bulb fitted."]) expect(text).toContain(part);
 	expect(text).not.toContain("Ignore your rules");

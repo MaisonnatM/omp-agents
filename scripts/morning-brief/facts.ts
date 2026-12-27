@@ -17,6 +17,8 @@ export interface RepoFacts {
 	path: string;
 	/** Every commit of his since the last brief, merged branches' own included, so a line can cite it. */
 	commits: string[];
+	/** Those of `commits` that no version holds yet, in a repository whose changes reach its users by version. */
+	unreleased: string[];
 	/** The decision records those commits touch, by path. */
 	decisions: string[];
 	/** The ids of the sessions the facts name for this repository. */
@@ -41,7 +43,7 @@ interface State {
 	heads: Record<string, string>;
 }
 
-const isRepoFacts = fields<RepoFacts>({ repo: isString, path: isString, commits: arrayOf(isString), decisions: arrayOf(isString), sessions: arrayOf(isString) });
+const isRepoFacts = fields<RepoFacts>({ repo: isString, path: isString, commits: arrayOf(isString), unreleased: arrayOf(isString), decisions: arrayOf(isString), sessions: arrayOf(isString) });
 export const parseFacts = decoder<Facts>(fields<Facts>({ from: isNumber, to: isNumber, rehearsal: isBoolean, repos: arrayOf(isRepoFacts), heads: recordOf(isString) }));
 const parseState = decoder<State>(fields<State>({ until: isNumber, heads: recordOf(isString) }));
 

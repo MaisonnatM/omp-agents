@@ -47,6 +47,8 @@ export interface GatherRequest {
 	repos: readonly string[];
 	/** Matches the `name <email>` of his commits; the text of anyone else's is never shown, as it is not his. */
 	mine: RegExp;
+	/** The names of the repositories whose changes reach their users with a version tag, such as a game's. */
+	versioned?: readonly string[];
 	now: number;
 	/** Starts at this time instead of where the last brief stopped, which also makes it a rehearsal. */
 	since?: number;
@@ -114,7 +116,7 @@ function projectLines(projects: ProjectList["projects"], path: string, from: num
 }
 
 /** One repository's facts and how the writer reads them; `facts` is `null` when he landed nothing there. */
-async function readRepo(path: string, start: { from: number; sha: string | undefined }, { mine }: GatherRequest, sessions: readonly SessionRead[], projects: ProjectList["projects"]): Promise<{ head: string; facts: RepoFacts | null; text: string }> {
+async function readRepo(path: string, start: { from: number; sha: string | undefined }, { mine, versioned }: GatherRequest, sessions: readonly SessionRead[], projects: ProjectList["projects"]): Promise<{ head: string; facts: RepoFacts | null; text: string }> {
 	const fetched = await runChecked(["git", "-C", path, "fetch", "--quiet", "origin"], { timeoutMs: FETCH_LIMIT_MS }).then(() => null, errorText);
 	const branch = (await defaultBranchOf(path)) ?? "main";
 	const head = (await git(path, "rev-parse", `origin/${branch}`)).trim();
@@ -127,10 +129,12 @@ async function readRepo(path: string, start: { from: number; sha: string | undef
 	const repo = basename(path);
 	if (byHim.size === 0) return { head, facts: null, text: "" };
 
+	const version = versioned?.includes(repo) ? (await git(path, "describe", "--tags", "--abbrev=0", head)).trim() : null;
+	const unreleased = version === null ? [] : (await git(path, "rev-list", `${version}..${head}`)).split("\n").filter(sha => byHim.has(sha));
 	const landed = (await commitsIn(path, "--first-parent", range)).filter(({ sha }) => byHim.has(sha));
 	const landings: string[] = [];
 	for (const { sha, parents, at, subject, body } of landed) {
-		landings.push(`- ${sha.slice(0, 10)} ${stamp(at)} ${subject}`);
+		landings.push(`- ${sha.slice(0, 10)} ${stamp(at)} ${subject}${unreleased.includes(sha) ? ` (not in ${version} yet)` : ""}`);
 		const said = oneLine(body.replace(/^(?:Divergence: None|Omp-Session: .*|Co-authored-by: .*)$/gim, ""), BODY_MAX);
 		if (said) landings.push(`  ${said}`);
 		if (parents.length < 2) continue;
@@ -165,7 +169,7 @@ async function readRepo(path: string, start: { from: number; sha: string | undef
 		...list("Other sessions since the last brief", ran.map(session => `${shown(session)}${session.reply ? `\n  ${oneLine(session.reply, REPLY_MAX)}` : ""}`)),
 	].join("\n");
 	const ids = [...waiting, ...ran].map(({ id }) => id).concat(log.flatMap(({ sessionId }) => sessionId ?? []));
-	return { head, facts: { repo, path, commits: [...byHim.keys()], decisions, sessions: [...new Set(ids)] }, text };
+	return { head, facts: { repo, path, commits: [...byHim.keys()], unreleased, decisions, sessions: [...new Set(ids)] }, text };
 }
 
 /** Gathers the facts into a new folder, whose path it answers, or `null` when he changed no repository since the last brief. */
