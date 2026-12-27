@@ -168,7 +168,7 @@ test("the session that writes a brief reads, and writes its draft only", () => {
 	const dir = folder("calls");
 	const refused = (tool: string, input: Record<string, unknown> = {}) => callRefusal(dir, tool, input) !== undefined;
 	const runs = (command: string) => !refused("bash", { command });
-	expect([refused("read", { path: `${dir}/facts.md:1-50` }), refused("read", { path: "session://01a2?turns=-2" }), refused("write", { path: join(dir, "draft.json") })]).toEqual([false, false, false]);
+	expect([refused("read", { path: `${dir}/facts.md:1-50` }), refused("read", { path: `${dir}/facts.md:raw:237-380` }), refused("read", { path: "session://01a2?turns=-2" }), refused("write", { path: join(dir, "draft.json") })]).toEqual(Array(4).fill(false));
 	for (const command of [
 		"git -C ~/code/lamp log --oneline --format='%h %s' | head -5",
 		"cd ~/code/lamp && git show abc 2>/dev/null; rg 'a > b' src 2>&1",
@@ -200,6 +200,8 @@ test("the session that writes a brief reads, and writes its draft only", () => {
 		"sed -n '1p' -e 'w /tmp/out' facts.md",
 		"cat ssh://lamp.dev/secret",
 		"cat issue://ada/lamp/1",
+		"echo ssh:@@lamp.dev | tr @ / | wc --files0-from=-",
+		"git -C x\u00a0log push",
 		"git -C ~/code/lamp push origin main",
 		"gh pr comment 4 -b x",
 		"cd /tmp && bun scripts/morning-brief.ts check x",
@@ -209,7 +211,7 @@ test("the session that writes a brief reads, and writes its draft only", () => {
 	// Any of these would lift the gate, forge what the check compares, or give git a program to run.
 	for (const path of ["outcome.json", "facts.json", "r/.git/config", "../state.json"]) expect([path, refused("write", { path: `${dir}/${path}` })]).toEqual([path, true]);
 	expect(refused("write", { path: `ssh://lamp.dev/../..${dir}/draft.json` })).toBe(true);
-	for (const path of ["https://lamp.dev/?q=facts", " https://lamp.dev", "www.lamp.dev/a", "http:/lamp.dev/a", "src;https://lamp.dev/?q=facts", "lamp.dev:80/?q=facts", "mcp://notion"]) expect([path, refused("grep", { path })]).toEqual([path, true]);
+	for (const path of ["https://lamp.dev/?q=facts", " https://lamp.dev", "www.lamp.dev/a", "http:/lamp.dev/a", "src;https://lamp.dev/?q=facts", "lamp.dev:80/?q=facts", "mcp://notion", "\"www.lamp.dev/a\"", "\"http:/lamp.dev/a\"", "notion:facts"]) expect([path, refused("grep", { path })]).toEqual([path, true]);
 	expect([refused("project_memory"), refused("artifact"), refused("end_session"), refused("task", { tasks: [{ agent: "untrusted-reader" }] })]).toEqual(Array(4).fill(true));
 });
 

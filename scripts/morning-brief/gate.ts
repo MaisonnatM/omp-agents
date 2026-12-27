@@ -36,18 +36,18 @@ export function checked(dir: string): { text: string; facts: Facts } | { faults:
 }
 
 const READERS = ["read", "grep", "glob", "wait", "todo"];
-/** An address outside this computer, which `read` and `grep` would fetch. */
-const REMOTE = /(?!(?:session|history|git|local|skill):)\b[\w+.-]+:\/\/|:\d+\/|(?:^|[;\s])(?:www\.|https?:)/i;
+/** An address outside this computer, which `read` and `grep` would fetch, or hand to an MCP server when it is `name:rest`. */
+const REMOTE = /(?:^|[\s;,"'`@<(\[{])(?!(?:session|history|git|local|skill):\/\/)(?:www\.|[a-z][\w+.-]*:(?![-\d]|raw\b|$))|(?!(?:session|history|git|local|skill):)\b[\w+.-]+:\/|:\d+\//i;
 
 /** The programs bash may run: none of them writes, sends, or runs another one without an option {@link ACTS} names. */
-const PROGRAMS = ["cat", "cd", "cut", "echo", "grep", "head", "jq", "ls", "rg", "tail", "tr", "wc"];
+const PROGRAMS = ["cat", "cd", "cut", "echo", "grep", "head", "jq", "ls", "rg", "tail", "tr"];
 const GIT_READS = ["blame", "diff", "grep", "log", "ls-tree", "merge-base", "rev-list", "rev-parse", "show"];
 /** Options that run a program or write a file, in the shortened forms git takes too. */
 const ACTS = /^--(?:pre(?!tty)|hostname-bin|o(?!neline$|nly-matching$)|ext)|^-\w*O/;
 /** An address, which omp's own `cat` and `ls` would open. */
 const ADDRESS = /:\/|^www\./i;
 /** A quoted text, a bare one, the end of a command, or a blank. What the shell would expand matches none of them. */
-const PIECES = /'([^']*)'|"([^"$`\\]*)"|([^\s'"$`\\#{}()<>;|&]+)|([;|&\n]+)|[^\S\n]+/gy;
+const PIECES = /'([^']*)'|"([^"$`\\]*)"|([^\s'"$`\\#{}()<>;|&]+)|([;|&\n]+)|[ \t]+/gy;
 
 /** The commands of a shell line, each as the words its program gets, or `null` when the shell would expand or redirect something. */
 function commandsIn(line: string): string[][] | null {
