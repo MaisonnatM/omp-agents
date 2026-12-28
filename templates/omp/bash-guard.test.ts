@@ -441,7 +441,6 @@ describe("script edits", () => {
 			"cd /tmp/copy && sed -i '' 's/a/b/' ../../repo/a.ts",
 			"cd $COPY && sed -i '' 's/a/b/' a.ts",
 			"sed -i '' 's/a/b/' /tmp/$COPY/a.ts",
-			"cd /tmp/copy; sed -i '' 's/a/b/' a.ts",
 			"cd /repo || cd /tmp/copy && sed -i '' 's/a/b/' a.ts",
 			"(cd /tmp/copy && ls) && sed -i '' 's/a/b/' a.ts",
 			python(rewrite, "cd /repo && "),
@@ -466,6 +465,30 @@ describe("script edits", () => {
 			python(rewrite).replace("'E'", "E").replace("src/a.ts", "$ROOT/a.ts"),
 		]) {
 			expect(checkBash(line, "/repo")?.reason, line).toContain("`edit` tool");
+		}
+	});
+
+	test("lets a script edit scratch files through a variable set once, or past a cd whose failure harms nothing", () => {
+		const edit = "sed -i '' 's/a/b/' bash-guard.test.ts";
+		for (const line of [`d=/tmp/copy; cd $d; ${edit}`, `d=/tmp/copy\ncd "\${d}" && ${edit}`, "d=/tmp/copy; sed -i '' 's/a/b/' $d/a.ts"]) expect(checkBash(line, "/repo"), line).toBeUndefined();
+		// This file is in `import.meta.dir`, where a failed `cd` leaves the edit.
+		expect(checkBash(`cd /tmp/copy; ${edit}`, "/repo")).toBeUndefined();
+		expect(checkBash(`cd /tmp/copy; ${edit}`, import.meta.dir)).toBeDefined();
+		for (const line of [
+			`cp b.ts bash-guard.test.ts; cd /tmp/copy; ${edit}`,
+			`d=/tmp/copy; d=/repo; cd $d && ${edit}`,
+			`d=/tmp/copy; read d; cd $d && ${edit}`,
+			`d=/tmp/copy; cd $d || true; ${edit}`,
+			"d=/tmp/copy; for d in src; do sed -i '' 's/a/b/' $d/a.ts; done",
+			`(d=/tmp/copy); cd $d && ${edit}`,
+		]) expect(checkBash(line, "/repo"), line).toBeDefined();
+	});
+
+	test("lets a scratch script a line saves and runs rewrite scratch files only", () => {
+		const saved = (file: string, run = "/tmp/fix.py", at = "/tmp/fix.py", tag = "'E'") => `cat > ${at} <<${tag}\np='${file}'; s=open(p).read()\nopen(p,'w').write(s.replace('a','b'))\nE\npython3 ${run}`;
+		expect(checkBash(saved("/tmp/a.gd"), "/repo")).toBeUndefined();
+		for (const line of [saved("/repo/a.gd"), saved("a.gd"), saved("/tmp/a.gd", "/tmp/other.py"), saved("/tmp/a.gd", "fix.py", "fix.py"), saved("/tmp/a.gd", "/tmp/fix.py", "/tmp/fix.py", "E"), `${saved("/tmp/a.gd")}\npython3 fix.py`]) {
+			expect(checkBash(line, "/repo"), line).toBeDefined();
 		}
 	});
 
@@ -534,6 +557,11 @@ describe("script edits", () => {
 		expect(checkEval("for p in Path('src').rglob('*.ts'):\n    p.write_text(p.read_text().replace('old', 'new'))")).toBeUndefined();
 		expect(checkEval("Path('/tmp/report.md').write_text('\\n'.join(rows))")).toBeUndefined();
 		expect(checkEval("print(read('src/x.ts').replace('a', 'b'))")).toBeUndefined();
+		const scratch = "s = open('/tmp/a.sh').read().replace('a', 'b')\nopen('/tmp/a.sh', 'w').write(s)";
+		expect(checkEval(scratch)).toBeUndefined();
+		for (const cell of [scratch.replaceAll("/tmp/a.sh", "a.sh"), scratch.replaceAll("/tmp/", "/tmp/../repo/"), `${scratch}\nwrite('/repo/a.sh', s)`, `${scratch}\nawait tool.write(x)`, `!cp /tmp/a.sh /repo/a.sh\n${scratch}`, `${scratch}\nopen(root, 'w').write(s)`]) {
+			expect(checkEval(cell), cell).toBeDefined();
+		}
 	});
 });
 

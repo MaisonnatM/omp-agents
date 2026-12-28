@@ -189,7 +189,7 @@ export function parse(line: string): Parsed[] {
 const LITERAL = /^[\w@%+=:,./~-]+$/;
 
 /** `text` with each `$name` and `${name}` replaced by `value`. */
-function substitute(text: string, name: string, value: string): string {
+export function substitute(text: string, name: string, value: string): string {
 	return text.replace(new RegExp(`\\$(?:\\{${name}\\}|${name}(?!\\w))`, "g"), () => value);
 }
 

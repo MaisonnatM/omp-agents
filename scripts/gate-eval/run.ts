@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { checkBash, checkRead } from "../../templates/omp/agent/extensions/bash-guard/rules";
+import { checkBash, checkEval, checkRead } from "../../templates/omp/agent/extensions/bash-guard/rules";
 import { tickRefusal } from "../../templates/omp/agent/extensions/project/brief";
 import { located } from "../../templates/omp/agent/extensions/shell/commands";
 import { untrustedFetch } from "../../templates/omp/agent/extensions/untrusted-reader/rules";
@@ -76,9 +76,9 @@ function branchOf(runs: Run[]): object[] {
 export interface Case {
 	id: string;
 	gate: "bash-guard" | "untrusted-reader" | "ship" | "lint" | "project";
-	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push`, `local-main` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, `unseen`, `approved-test`, `proof-mix`, `scope`, `same-call-contract`, or `fingerprint`, which fires when no fingerprint can stand for a check line, for ship, a rule id of `scripts/lint/rules.ts` for lint, `tick` for project. */
+	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push`, `local-main`, `script-edit` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, `unseen`, `approved-test`, `proof-mix`, `scope`, `same-call-contract`, or `fingerprint`, which fires when no fingerprint can stand for a check line, for ship, a rule id of `scripts/lint/rules.ts` for lint, `tick` for project. */
 	rule: string;
-	tool: "bash" | "read" | "ship_stage" | "write" | "project_update";
+	tool: "bash" | "read" | "eval" | "ship_stage" | "write" | "project_update";
 	/**
 	 * For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. For `verify`: the runs, `fingerprint`, the checkout's content fingerprint now, and `ciLocal`, whose format checks write no file, and `gitignore`, the repository's ignore rules.
 	 * For `approved-test`: the contract's `testFirst`, the branch's `commits` oldest first, and `edited`, the tests whose content at the tip differs from the commit that approved them.
@@ -89,6 +89,8 @@ export interface Case {
 	 */
 	input: {
 		command?: string;
+		/** An `eval` cell's code. */
+		code?: string;
 		path?: string;
 		content?: string;
 		stage?: Stage;
@@ -146,7 +148,7 @@ async function verdict(c: Case, repo: string): Promise<{ fired: boolean; detail:
 	if (c.gate === "bash-guard") {
 		// The scratch repository sits in the temporary directory, which a script may rewrite, so a script-edit case names a repository outside it.
 		const at = c.rule === "script-edit" ? "/repo" : repo;
-		const v = c.tool === "read" ? checkRead(c.input.path ?? "") : checkBash((c.input.command ?? "").replaceAll("{repo}", at), at);
+		const v = c.tool === "read" ? checkRead(c.input.path ?? "") : c.tool === "eval" ? checkEval((c.input.code ?? "").replaceAll("{repo}", at)) : checkBash((c.input.command ?? "").replaceAll("{repo}", at), at);
 		return { fired: v !== undefined, detail: v?.reason ?? "" };
 	}
 	if (c.gate === "lint") {
