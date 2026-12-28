@@ -150,6 +150,11 @@ describe("verified stages", () => {
 		expect(verificationRefusal("draft_pr", [edit, bash("bun test | tail; bun run typecheck")], [])).toBeUndefined();
 		expect(verificationRefusal("draft_pr", [edit, bash('set -o pipefail && bun run check && git commit -q -m "a" -m "- b\n- c"')], [])).toBeUndefined();
 		expect(verificationRefusal("draft_pr", [edit, bash("set -o pipefail && bun run check && (a & b & wait)")], [])).toBeUndefined();
+		expect(verificationRefusal("draft_pr", [edit, bash("set -o pipefail && bun run check 2>&1 | tail -5 && { a; echo \"code=$?\"; }")], [])).toBeUndefined();
+		// The group may hide the check's failure when the check is inside it, runs before `||`, or is piped with `pipefail` set only in the group.
+		for (const command of ["{ bun run check; echo done; }", "bun run check || { a; true; }", "bun run check && { a; }; b", "bun run check; { a; }", "bun run check | tail && { set -o pipefail; }"]) {
+			expect(verificationRefusal("draft_pr", [edit, bash(command)], []), command).toContain("is not recorded");
+		}
 		expect(verificationRefusal("draft_pr", [edit, bash("bun run check & wait")], [])).toContain("is not recorded");
 		expect(verificationRefusal("draft_pr", [edit, bash('bun run check && echo "x" & wait')], [])).toContain("is not recorded");
 		// A quote or parenthesis in a comment, after a backslash, or in a heredoc opens nothing, so the new line between two of them still separates.

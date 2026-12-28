@@ -448,19 +448,22 @@ function keptExit(line: string, end: number): number | undefined {
  * Whether a failure of the command ending at `end` of `line`, a bash command line, fails the whole line: the separators after it decide.
  * `&&` keeps it; a pipe right after it hides it unless `pipefail` is set; `;` or a new line hides it unless `set -e` is set and no `&&` came
  * before, since `set -e` skips a failure inside an `&&` chain; `||` and `&` always hide it. A separator inside a quoted string, such as a new
- * line in a commit message, or inside a later parenthesized group, such as `&& (a & b & wait)`, whose own exit code is one command's, is none,
- * unless a comment, a backslash, or a heredoc follows, where a quote or parenthesis may open nothing. An exit code `keptExit` finds kept and
- * returned at the end decides the line as if the line ended where it is kept.
+ * line in a commit message, or inside a later parenthesized group, such as `&& (a & b & wait)`, whose own exit code is one command's, or a
+ * later `&& { a; b; }` group, which runs only once the command passed, is none, unless a comment, a backslash, or a heredoc follows, where a
+ * quote, a parenthesis, or a brace may open nothing. `pipefail` and `set -e` count only when set before the command ends. An exit code
+ * `keptExit` finds kept and returned at the end decides the line as if the line ended where it is kept.
  */
 export function decidesExit(line: string, end: number): boolean {
 	const kept = keptExit(line, end);
 	if (kept !== undefined) return decidesExit(line.slice(0, kept), end);
-	const pipefail = /\bpipefail\b/.test(line);
-	const errexit = /\bset\s+(?:-[a-zA-Z]*e|-o\s+errexit\b)/.test(line);
+	const before = line.slice(0, end);
+	const pipefail = /\bpipefail\b/.test(before);
+	const errexit = /\bset\s+(?:-[a-zA-Z]*e|-o\s+errexit\b)/.test(before);
 	let rest = line.slice(end);
 	if (!/[#\\]|<</.test(rest)) {
 		rest = rest.replace(/'[^']*'|"[^"]*"/g, "''");
 		for (let grouped = rest; (grouped = rest.replace(/\([^()]*\)/g, "()")) !== rest; ) rest = grouped;
+		rest = rest.replace(/&&\s*\{\s[^{}]*[;\n]\s*\}(?=\s*(?:$|[;&|\n]))/g, "&& group");
 	}
 	let chained = false;
 	let piped = false;
