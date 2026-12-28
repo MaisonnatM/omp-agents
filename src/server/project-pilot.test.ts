@@ -32,6 +32,7 @@ function setup(pilot: "running" | "paused" | "none" = "running") {
 	const prompts: [string, string][] = [];
 	const inbox: ProjectChange[] = [];
 	const instances = new Map<string, string>();
+	const hosts = new Map<string, StepHost>();
 	const pilots: ProjectPilots = new ProjectPilots({
 		projects: list,
 		running: () => new Set(["pilot", ...instances.keys()]),
@@ -44,7 +45,7 @@ function setup(pilot: "running" | "paused" | "none" = "running") {
 			}
 		},
 		prompt: async (sessionId, text) => void prompts.push([sessionId, text]),
-		host: () => null,
+		host: sessionId => hosts.get(sessionId) ?? null,
 		checkout: async () => ({ dirty: false, merged: false }),
 		end: async sessionId => (await pilots.ended(sessionId, "pilot"), true),
 		active: () => true,
@@ -58,7 +59,7 @@ function setup(pilot: "running" | "paused" | "none" = "running") {
 		}
 		await Promise.resolve();
 	};
-	return { pilots, prompts, tick, apply, list, inbox, instances };
+	return { pilots, prompts, tick, apply, list, inbox, instances, hosts };
 }
 
 const done = (stepId: string): ProjectChange => ({ op: "set-step", projectId: "p1", stepId, done: true });
@@ -296,6 +297,24 @@ describe("a session of a piloted project ending", () => {
 			expect(text).toContain("Its session stopped while idle, before it was done: step 2 Backfill (id s2).");
 			expect(text).toContain("Held by a session that is not running: step 2 Backfill (id s2) by session worker.");
 			expect(text).toContain("Free steps: 1 Schema (id s1); 3 Cut over (id s3).");
+		}
+	});
+
+	test("tells a busy Pilot of a stopped session once it is free, and only if that session has not run again", async () => {
+		for (const resumed of [true, false]) {
+			const { pilots, prompts, apply, instances, hosts } = setup();
+			apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
+			hosts.set("pilot", { ...REST, sessionId: "pilot", status: "working" });
+			await pilots.ended("worker", "discard");
+			await Promise.resolve();
+			expect(prompts).toEqual([]);
+			if (resumed) instances.set("worker", "again");
+			hosts.set("pilot", { ...REST, sessionId: "pilot" });
+			pilots.check();
+			pilots.check();
+			await Promise.resolve();
+			expect(prompts).toHaveLength(resumed ? 0 : 1);
+			if (!resumed) expect(prompts[0]?.[1]).toContain("Its session stopped while idle, before it was done: step 2 Backfill (id s2).");
 		}
 	});
 
