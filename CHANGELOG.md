@@ -6,6 +6,8 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-28
 - Settings › Extensions now says what reloading a running session picks up after a change: skills, commands, and agents. MCP servers still need a new session. Before, it named a command that does not exist.
 - Behind the scenes: tested with omp 19.8.15, with our own fixes to omp carried over to it.
+- Agents that work in a separate copy of a project now find its design guide and example images there. Before, opening one failed.
+- Behind the scenes: agents know what the taste judge needs before they ask it, so fewer requests are refused.
 
 ## 2026-12-27
 - A morning brief can now sum up your repositories in one short page: the decisions that wait on you, what changed since the last brief, and the risk of the day.

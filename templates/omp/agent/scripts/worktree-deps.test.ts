@@ -42,6 +42,18 @@ test.skipIf(!hasPython)("add links the main checkout's untracked .omp/rules into
 	expect((await $`git -C ${wt} status --porcelain`.text()).trim()).toBe("");
 });
 
+test.skipIf(!hasPython)("add links the main checkout's design guide when an ignore rule names only the folder, and git status stays clean", async () => {
+	const repo = await mainCheckout();
+	mkdirSync(join(repo, ".omp", "design"), { recursive: true });
+	writeFileSync(join(repo, ".omp", "design", "guide.md"), "guide");
+	const wt = join(repo, "..", "wt");
+	await $`python3 ${script} add ${repo} topic ${wt} main`.quiet();
+	const target = join(wt, ".omp", "design");
+	expect(lstatSync(target).isSymbolicLink()).toBe(true);
+	expect(readlinkSync(target)).toBe(join(repo, ".omp", "design"));
+	expect((await $`git -C ${wt} status --porcelain`.text()).trim()).toBe("");
+});
+
 test.skipIf(!hasPython)("add links nothing when the main checkout has no .omp/rules", async () => {
 	const repo = await mainCheckout();
 	const wt = join(repo, "..", "wt");
