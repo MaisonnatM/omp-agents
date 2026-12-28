@@ -28,7 +28,7 @@ const entries = [...(input.entries ?? [])];
 // Each message the extension sent, with its delivery options.
 const sent = [];
 // input.usage lists the session's cumulative usage each read returns, as omp's usage statistics report it.
-const sessionManager = { getSessionId: () => input.sessionId ?? "session", getArtifactsDir: () => input.artifactsDir ?? null, getUsageStatistics: () => input.usage?.shift() ?? { totalTokens: 0, cost: 0 }, getBranch: () => entries };
+const sessionManager = { getSessionId: () => input.sessionId ?? "session", getSessionFile: () => undefined, getArtifactsDir: () => input.artifactsDir ?? null, getUsageStatistics: () => input.usage?.shift() ?? { totalTokens: 0, cost: 0 }, getBranch: () => entries };
 // Loads an extension as one omp session does and returns its handlers by event name.
 function load(extension) {
 	const hooks = {};

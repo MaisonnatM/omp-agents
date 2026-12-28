@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-28-ship-counts-a-check-beside-subagents-that-wrote-no-file
 date: 2026-11-23
 decision-makers: Maxence Maisonnat
 governs:

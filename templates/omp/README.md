@@ -59,7 +59,7 @@ Files, in `agent/`:
   These references load on demand rather than in every session's context.
 - `skills/headless-browser/`, `skills/dashboard-update/`, and `skills/presenting-a-plan/`: how to open web pages headless, with `scripts/screenshot.ts` for local ones, load new commits into the dashboard, and shape a plan.
 - `skills/screen-states/`, `mistakes-to-lint-rules/`, `forgotten-later-items/`, `stale-rules-check/`, and `pre-launch-check/`, adapted from [Copybook](https://copybook.page) tips; each skill's description says when it applies.
-- `scripts/heavy.py`: `python3 ~/.omp/agent/scripts/heavy.py <command>` runs a heavy command, such as a build, a test suite, or a Playwright run, once one of the slots every session on the computer shares is free, so parallel sessions cannot pile builds onto the machine until tools time out.
+- `scripts/heavy.py`: `python3 ~/.omp/agent/scripts/heavy.py <command>` runs a heavy command, such as a build or a test suite, once one of the slots every session on the computer shares is free.
   There are `OMP_HEAVY_SLOTS` slots, by default a third of the CPU cores and at least one; each is a lock on a file in `/tmp/omp-heavy-<uid>`, or `OMP_HEAVY_DIR`, which the system releases when the holder ends, however it ends.
   On Windows only the slots hold a command back.
   A waiting command prints once that it is queued and what holds each slot, and again when it starts; one argument runs through `/bin/sh -c`, for `&&` and pipes, and a heavy command started inside another runs at once in its parent's slot.
@@ -70,7 +70,7 @@ Files, in `agent/`:
 - `agents/poteto-worker.md`: the cheaper editing worker for a planned change, on `anthropic/claude-sonnet-5-6:medium`; the planner hands it tasks that name every file and change, and keeps design calls, debugging, and reviews on `poteto-agent`.
 - `extensions/real-choice.ts`, with `extensions/real-choice/question.ts`: refuses an `ask` form that takes over 60 words per question, preselects or recommends an option, or has no "I don't know"; a form marked `data-batch` as a routine's, a Pilot's, or a review's list may be longer.
 - [Design tools](design.md): the design workflow, each project's design guide, the taste judge, and the design critic.
-- `agents/untrusted-reader.md`: reads text other people wrote, such as GitHub and Linear comments, issue and PR bodies, web pages, and Sentry payloads, from files its assignment names on `Untrusted file: <path>` lines, and returns a summary, the actions its authors ask for, and the passages that address an agent, on the `default` role's model.
+- `agents/untrusted-reader.md`: reads text other people wrote, such as GitHub comments and web pages, from files its assignment names on `Untrusted file: <path>` lines, and returns a summary, the actions its authors ask for, and the passages that address an agent, on the `default` role's model.
   It has no tools, so a prompt injection in the text has nothing to call, and the agent that spawned it acts on its report without reading the text itself.
 - `skills/council/SKILL.md` and `agents/council.md`: say "council" and three models from three providers, Claude Opus, GPT Sol, and Gemini Pro, review or advise on the request in rounds, scored out of 10 for a code review.
   The skill passes each member's model on its `task` call; the agent's `model` list and `task.perCallModelAllow` approve exactly those three.

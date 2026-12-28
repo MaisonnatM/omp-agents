@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { verificationRefusal } from "./agent/extensions/ship/checks";
@@ -81,16 +81,17 @@ describe("calls an eval cell made", () => {
 });
 
 describe("a check beside other calls", () => {
-	/** The tracker after a check ran in `dir` beside `others`, one called before it and the rest after, all ending after it. */
-	const beside = async (dir: string, others: string[]) => {
+	/** The tracker after a check ran in `dir` beside `others`, one called before it and the rest after, all ending after it, with `meanwhile` run before it ends. */
+	const beside = async (dir: string, others: string[], meanwhile = () => {}) => {
 		const tracker = new ProofTracker();
 		const [first, ...rest] = others;
 		await tracker.called("first", undefined, undefined, first);
 		await tracker.called("check", CHECK, dir);
 		for (const [i, tool] of rest.entries()) await tracker.called(`rest-${i}`, undefined, undefined, tool);
+		meanwhile();
 		await tracker.answered({ toolCallId: "check", toolName: "bash", input: { command: CHECK } });
 		await tracker.answered({ toolCallId: "first", toolName: first!, input: {} });
-		return { proven: tracker.proofs.has("check"), beside: tracker.beside.has("check") };
+		return { proven: tracker.proofs.has("check"), beside: tracker.beside.has("check"), ...(tracker.written.has("check") ? { written: true } : {}) };
 	};
 
 	test("keeps its proof beside only reads and waits, and keeps none beside an edit, another command, or an eval", async () => {
@@ -100,10 +101,31 @@ describe("a check beside other calls", () => {
 			writeFileSync(join(dir, "a.ts"), "export {};\n");
 			expect(await beside(dir, ["read", "read"])).toEqual({ proven: true, beside: false });
 			expect(await beside(dir, ["wait", "read"])).toEqual({ proven: true, beside: false });
-			for (const tool of ["edit", "bash", "eval", "task"]) {
+			for (const tool of ["edit", "bash", "eval"]) {
 				expect(await beside(dir, ["read", tool]), tool).toEqual({ proven: false, beside: true });
 				expect(await beside(dir, [tool, "read"]), tool).toEqual({ proven: false, beside: true });
 			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("keeps its proof beside subagents only when none wrote a file while it ran, even one put back", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "ship-beside-task-"));
+		const file = join(dir, "src/a.ts");
+		try {
+			execFileSync("git", ["init", "-q", dir]);
+			mkdirSync(join(dir, "src"));
+			writeFileSync(file, "export {};\n");
+			expect(await beside(dir, ["task", "read"])).toEqual({ proven: true, beside: false });
+			expect(await beside(dir, ["read", "task"])).toEqual({ proven: true, beside: false });
+			expect(await beside(dir, ["task", "bash"])).toEqual({ proven: false, beside: true });
+			for (const contents of [["export const b = 1;\n"], ["export {};\n", "export const b = 1;\n"]]) {
+				const write = () => { for (const content of contents) writeFileSync(file, content); };
+				expect(await beside(dir, ["task"], write)).toEqual({ proven: false, beside: true, written: true });
+			}
+			const added = join(dir, "src/b.ts");
+			expect(await beside(dir, ["task"], () => { writeFileSync(added, ""); rmSync(added); })).toEqual({ proven: false, beside: true, written: true });
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
