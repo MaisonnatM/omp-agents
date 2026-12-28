@@ -76,8 +76,8 @@ export function ExtensionsTab({ cwd, active, onSaved }: { cwd: string | null; ac
 				</div>
 				<div className="shrink-0 space-y-2 px-4 py-3">
 					<p className="text-xs text-muted-foreground">
-						Installed packages and the selected workspace's discovery preview. This does not inspect running sessions. Start a new session after changes;
-						/reload-plugins only refreshes skills and commands.
+						Installed packages and the selected workspace's discovery preview. This does not inspect running sessions. Start a new session after changes,
+						or send /reload in a running one for skills, commands, and agents; MCP servers need a new session.
 					</p>
 					{read.error && (
 						<p role="alert" className={ERROR_TEXT}>

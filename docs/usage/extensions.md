@@ -39,5 +39,5 @@ Get started remains the starter kit's setup path; Extensions manages its package
 Cmd+Enter, or Ctrl+Enter, submits the install, catalog search, marketplace source, and registry URL forms.
 
 Changes affect files on disk and new sessions; they do not reload running sessions.
-omp's `/reload keep` refreshes skills and commands only, not task discovery or MCP connections.
+Sending omp's `/reload` in a running session picks up changed skills, commands, and agents there, and from omp 19.8.15 extensions and custom tools too; MCP servers need a new session.
 A full live reload is not offered here.
