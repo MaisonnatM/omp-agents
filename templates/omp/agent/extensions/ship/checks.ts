@@ -292,15 +292,17 @@ export const commandLine = (command: string) => command.split("\n")[0].slice(0, 
  * content now, whatever ran after it, so a bash or eval command or a subagent that changed the checkout voids it and an edit put back keeps it;
  * one without, such as a check run beside an edit, counts only when no call after it may have changed files, a bash call that
  * `mayWriteUnseen` included, since nothing shows what such a call wrote; a run of `formats`, the format checks `.omp/ci-local.json` maps, writes none.
+ * One beside which a subagent ran while a file of its checkout was written never counts.
  */
 export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted: string[] = [], formats: string[] = []): string | undefined {
 	const { check, edit, unseen } = lastCheck(runs, declared, formats);
-	if (check && (check.fingerprint === undefined ? !edit && !unseen : check.fingerprint === fingerprint)) return undefined;
+	if (check && !check.written && (check.fingerprint === undefined ? !edit && !unseen : check.fingerprint === fingerprint)) return undefined;
 	const counted = targeted.filter(command => commands(command).some(words => isCheckCommand(words, declared)));
 	const checks = counted.length > 0
 		? `, ${list(counted)} from ${TARGETED_CHECKS} for the files the branch changes,`
 		: declared.length > 0 ? `, such as ${declared.map(words => `\`${words.join(" ")}\``).join(", ")} from .omp/land.json,` : "";
 	const again = `Run the repository's checks${checks}${check ? " again" : ""} in this session with bash and without async, fix what fails, then record ${stage} again and quote each check's result line in your report.`;
+	if (check?.written && !edit) return `${stage} is not recorded: a file was written while \`${commandLine(String(check.input.command))}\` ran beside a \`task\` call, so nothing shows which content it checked. ${again}`;
 	if (check && !edit && check.fingerprint === undefined && unseen) {
 		const passed = `\`${commandLine(String(check.input.command))}\` passed`;
 		if (check.beside) return `${stage} is not recorded: ${passed} beside another tool call, so ship holds no fingerprint of its checkout, and a \`${unseen.name}\` call after it may have changed files. ${again} Run each check alone in its own bash call so ship can fingerprint its checkout.`;

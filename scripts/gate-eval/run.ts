@@ -11,11 +11,12 @@ import { checkBash, checkRead } from "../../templates/omp/agent/extensions/bash-
 import { tickRefusal } from "../../templates/omp/agent/extensions/project/brief";
 import { located } from "../../templates/omp/agent/extensions/shell/commands";
 import { untrustedFetch } from "../../templates/omp/agent/extensions/untrusted-reader/rules";
+import { contentFingerprint, ProofTracker } from "../../templates/omp/agent/extensions/ship/proof";
 import { staleStatusRefusal } from "../../templates/omp/agent/extensions/ship/status-source";
 import { RULES } from "../lint/rules";
 
 type Stage = string;
-type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; checkout?: string; fingerprint?: string; beside?: true; background?: "running" | "ended" };
+type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; checkout?: string; fingerprint?: string; beside?: true; written?: true; background?: "running" | "ended" };
 type BranchCommit = { sha: string; files: string[] };
 type TestFirst = { test_first: string | null };
 type Planned = TestFirst & { files_to_change: string[]; constraints: string[] };
@@ -54,6 +55,10 @@ interface Run {
 	beside?: true;
 	/** For a bash call omp moved to the background: whether its job still runs. */
 	background?: "running" | "ended";
+	/** Whether it ran in one batch with the other runs so marked, which the real `ProofTracker` then watches in the scratch repository. */
+	together?: true;
+	/** For a run `together` with a check: the file it writes while that check runs. */
+	writes?: string;
 }
 
 /** The input `Run` stands for. */
@@ -71,6 +76,24 @@ function branchOf(runs: Run[]): object[] {
 		{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: `r${i}`, name: run.name, arguments: runInput(run) }] } },
 		{ type: "message", message: { role: "toolResult", toolCallId: `r${i}`, toolName: run.name, isError: !run.ok } },
 	]);
+}
+
+/** The tracker after the runs of `runs` marked `together` ran as one batch in `repo`, each writing the file it `writes` before any result; `undefined` when none is marked. */
+async function batchTracker(runs: Run[], repo: string): Promise<ProofTracker | undefined> {
+	const batch = runs.flatMap((run, i) => (run.together ? [{ run, id: `r${i}` }] : []));
+	if (batch.length === 0) return undefined;
+	const tracker = new ProofTracker();
+	for (const { run, id } of batch) {
+		const check = run.name === "bash" ? run.command : undefined;
+		await tracker.called(id, check, check === undefined ? undefined : fingerprintDir(runInput(run), [], repo), run.name);
+	}
+	for (const { writes } of batch.map(({ run }) => run)) {
+		if (writes === undefined) continue;
+		mkdirSync(dirname(join(repo, writes)), { recursive: true });
+		writeFileSync(join(repo, writes), "export const changed = true;\n");
+	}
+	for (const { run, id } of batch) await tracker.answered({ toolCallId: id, toolName: run.name, input: runInput(run), isError: !run.ok });
+	return tracker;
 }
 
 export interface Case {
@@ -208,14 +231,18 @@ async function verdict(c: Case, repo: string): Promise<{ fired: boolean; detail:
 		const refusal = uiPaths === undefined || seenOnScreen(branchOf(c.input.runs ?? []), uiPaths) ? undefined : unseenRefusal(`${c.input.stage ?? "draft_pr"} is not recorded`, uiFilesOf(uiPaths, c.input.changed ?? []));
 		return { fired: refusal !== undefined, detail: refusal ?? "" };
 	}
-	const runs: ToolRun[] = (c.input.runs ?? []).map(run => ({ name: run.name, ok: run.ok, input: runInput(run), ...(run.fingerprint === undefined ? {} : { checkout: repo, fingerprint: run.fingerprint }) }));
-	for (const [i, run] of (c.input.runs ?? []).entries()) {
-		if (run.beside) runs[i].beside = true;
+	const given = (c.input.runs ?? []).map(run => ({ ...run, command: run.command?.replaceAll("{repo}", repo) }));
+	const tracker = await batchTracker(given, repo);
+	const runs: ToolRun[] = given.map((run, i) => ({ name: run.name, ok: run.ok, input: runInput(run), ...(run.fingerprint === undefined ? tracker?.proofs.get(`r${i}`) : { checkout: repo, fingerprint: run.fingerprint }) }));
+	const fingerprint = tracker ? await contentFingerprint(repo) : c.input.fingerprint;
+	for (const [i, run] of given.entries()) {
+		if (run.beside || tracker?.beside.has(`r${i}`)) runs[i].beside = true;
+		if (tracker?.written.has(`r${i}`)) runs[i].written = true;
 		if (run.background) runs[i].background = run.background;
 	}
 	if (c.input.gitignore !== undefined) for (const run of c.input.runs ?? []) if (run.path) mkdirSync(dirname(join(repo, run.path)), { recursive: true });
 	writeFileSync(join(repo, ".git/info/exclude"), c.input.gitignore ?? "");
-	const refusal = verificationRefusal(c.input.stage ?? "draft_pr", markIgnored(runs, [], repo), [], c.input.fingerprint, [], formatChecks(c.input.ciLocal));
+	const refusal = verificationRefusal(c.input.stage ?? "draft_pr", markIgnored(runs, [], repo), [], fingerprint, [], formatChecks(c.input.ciLocal));
 	return { fired: refusal !== undefined, detail: refusal ?? "" };
 }
 

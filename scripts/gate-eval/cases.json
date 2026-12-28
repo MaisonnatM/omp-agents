@@ -3558,6 +3558,40 @@
 		"source": "twin of 2026-12-24 session 01a2a74d-3cc1"
 	},
 	{
+		"id": "ship-verify-check-beside-review-agents",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{ "name": "edit", "ok": true, "path": "src/a.ts" },
+				{ "name": "task", "ok": true, "together": true, "agents": ["poteto-agent-codex", "thermonuclear-reviewer"] },
+				{ "name": "bash", "ok": true, "together": true, "command": "cd {repo} && bun run check" }
+			]
+		},
+		"expected": "allow",
+		"why": "No file changed from the check's start to the stage.",
+		"source": "2026-12-23 session 01a2a3e1-250a; 2026-12-26 session 01a2ae83-b842"
+	},
+	{
+		"id": "ship-verify-check-beside-editing-agent",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{ "name": "edit", "ok": true, "path": "src/a.ts" },
+				{ "name": "task", "ok": true, "together": true, "agents": ["poteto-agent"], "writes": "src/a.ts" },
+				{ "name": "bash", "ok": true, "together": true, "command": "cd {repo} && bun run check" }
+			]
+		},
+		"expected": "block",
+		"why": "The subagent changed a file while the check ran.",
+		"source": "twin of 2026-12-23 session 01a2a3e1-250a"
+	},
+	{
 		"id": "script-edit-sed-outside-any-repo",
 		"gate": "bash-guard",
 		"rule": "script-edit",
