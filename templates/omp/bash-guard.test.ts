@@ -474,6 +474,7 @@ describe("script edits", () => {
 		// This file is in `import.meta.dir`, where a failed `cd` leaves the edit.
 		expect(checkBash(`cd /tmp/copy; ${edit}`, "/repo")).toBeUndefined();
 		expect(checkBash(`cd /tmp/copy; ${edit}`, import.meta.dir)).toBeDefined();
+		for (const line of [`cd /tmp/copy; ${edit} | tee /repo/out`, `cd /tmp/copy; ${edit}; echo x > /repo/out`, `d=/tmp/copy; cd $d; ${edit}; echo x > /repo/out`]) expect(checkBash(line, "/repo"), line).toBeDefined();
 		for (const line of [
 			`cp b.ts bash-guard.test.ts; cd /tmp/copy; ${edit}`,
 			`d=/tmp/copy; d=/repo; cd $d && ${edit}`,

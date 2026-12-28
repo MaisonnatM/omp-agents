@@ -563,13 +563,16 @@ function outsideRepos(path: string): boolean {
 	return holds(code, path) && holds(landing(code), landing(path));
 }
 
+/** Whether `line` holds a redirect or a pipe outside quotes, which could write a file the rest of the line does not name. */
+const redirects = (line: string): boolean => /[|>]/.test(line.replace(/'[^']*'|"[^"]*"/g, ""));
+
 /** Whether a script in `line` may rewrite `file`, named from `dir`, in place: a scratch file, or one `outsideRepos` when the script is `plain`, known to write only that file, and `line` holds no `..`, which could climb out of a symlinked folder unseen, and no redirect or pipe outside quotes, which could write another; one that an unknown `dir`, a variable, a glob, `~user`, or a symlink out of those directories decides is not. */
 function mayRewrite(line: string, plain: boolean, dir: string | null, file: string): boolean {
 	// `within` gives Windows paths with backslashes; on other systems one in a path is an escape or part of a name.
 	const path = file === "/dev/null" ? file : (within(dir, file)?.replaceAll(sep, "/") ?? null);
 	if (path === null || /[$`*?[{\\]|\/~/.test(path)) return false;
 	const named = posix.normalize(path);
-	return (inScratch(named) && inScratch(landing(named))) || (plain && !line.includes("..") && !/[|>]/.test(line.replace(/'[^']*'|"[^"]*"/g, "")) && outsideRepos(named));
+	return (inScratch(named) && inScratch(landing(named))) || (plain && !line.includes("..") && !redirects(line) && outsideRepos(named));
 }
 
 /** Whether the command after `before`, the first commands of `line`, surely runs where `located` says: a `cd` that failed, sat in a subshell, or ran only on another's failure would leave it elsewhere, so past a `cd` only an `&&` chain counts. */
@@ -578,10 +581,10 @@ function surelyPlaced(line: string, before: Parsed[]): boolean {
 	return before.every(({ words, end }) => line.startsWith("&&", end) && !words.some(word => word === "!" || word.startsWith("#")));
 }
 
-/** Whether an in-place edit of `files` harms nothing when the one `cd` before it, alone, fails: none of them is in `cwd`, where the edit would then run. */
+/** Whether an in-place edit of `files` harms nothing when the one `cd` before it, alone, fails: none of them is in `cwd`, where the edit would then run, and nothing on `line` redirects or pipes elsewhere. */
 function absentWithoutCd(line: string, before: Parsed[], cwd: string | null, files: string[]): boolean {
 	const [cd] = before;
-	if (before.length !== 1 || cd?.words.length !== 2 || cd.words[0] !== "cd" || !/[;\n]/.test(line[cd.end] ?? "")) return false;
+	if (redirects(line) || before.length !== 1 || cd?.words.length !== 2 || cd.words[0] !== "cd" || !/[;\n]/.test(line[cd.end] ?? "")) return false;
 	return files.every(file => {
 		const fallback = within(cwd, file);
 		return fallback !== null && !existsSync(fallback);
