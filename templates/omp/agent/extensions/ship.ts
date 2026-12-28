@@ -10,6 +10,7 @@ import { commands, located } from "./shell/commands";
 import { quotaExhausted } from "./github/access";
 import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
+import { mergeApproved, pilotAnswers, type PrName } from "./ship/approval";
 import { comparisonBase } from "./ship/base";
 import { checkedContract, contractSourceRefusal, planBrief, plannedTestEdits, repoRelative, scopeRefusal, withRejected } from "./ship/contract";
 import { batchRefusal, checkedCheckout, ciLocal, commandLine, declaredChecks, fingerprintDir, formatChecks, formatRefusal, isCheckCommand, lastPassingCheck, markIgnored, missingTargeted, PROOF_CONFIG, proofFilesOf, proofMixRefusal, pushRefusal, TARGETED_CHECKS, targetedChecks, targetedNote, verificationRefusal, VERIFIED_STAGES } from "./ship/checks";
@@ -22,6 +23,7 @@ import { seenOnScreen, uiFilesOf, unseenRefusal } from "./ship/screen";
 import { byReview, type Contract, isReviewStage, LABEL, LIVE_WORK, type LiveWork, missingOutput, NEEDS_CURRENT_STATUS, type Post, prOfUrl, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, STATE_ENTRY, type Stage, type StageOutputs, VERDICTS, withFastPath, withPost } from "./ship/stages";
 import { pullRequestOf, readFromDashboard, runningDashboard, staleStatusRefusal } from "./ship/status-source";
 
+export * from "./ship/approval";
 export * from "./ship/base";
 export * from "./ship/checks";
 export * from "./ship/contract";
@@ -278,8 +280,8 @@ export default function ship(pi: ExtensionAPI) {
 		}
 	}
 
-	/** What the publish gate does with a PR: `theirs` is a PR of a repository the user cannot push to, such as an awesome list, which follows that project's process, not /ship. */
-	type Verdict = { kind: "block"; reason: string } | { kind: "theirs" } | { kind: "ask" };
+	/** What the publish gate does with a PR: `theirs` is a PR of a repository the user cannot push to, such as an awesome list, which follows that project's process, not /ship; `ask` leaves `pr` to the user's approval. */
+	type Verdict = { kind: "block"; reason: string } | { kind: "theirs" } | { kind: "ask"; pr: PrName };
 
 	/**
 	 * The verdict on `command` putting live the PR `selector` names, read from `dir`, where it runs, whose checkout holds the review paths it is checked against;
@@ -334,7 +336,7 @@ export default function ship(pi: ExtensionAPI) {
 		const uiPaths = read(REVIEWS.interface_review.pathsFile);
 		const reason = publishBlocker(body, reviewsOf(body, paths, changedFiles, read, additions + deletions))
 			?? (uiPaths === undefined || seenOnScreen(entries, uiPaths) ? undefined : unseenRefusal(`Blocked: ${command} puts the PR live`, uiFilesOf(uiPaths, paths)));
-		return reason ? { kind: "block", reason } : { kind: "ask" };
+		return reason ? { kind: "block", reason } : { kind: "ask", pr: { repo: name, number: Number(number) } };
 	}
 
 	pi.on("session_start", async (_event, ctx) => {
@@ -413,7 +415,9 @@ export default function ship(pi: ExtensionAPI) {
 				if (refusal) return { block: true, reason: `Blocked: ${refusal}` };
 			}
 			// An autopilot run was approved as a whole when the user started it, so its own PR goes live without a second question; another owner's PR still asks.
-			const preApproved = state?.autopilot === true && !otherOwner(selectorOwner(prSelector(ready)), state.repo);
+			// The user's own yes to merging this PR covers it too, since a merge needs it live; a Pilot's file that cannot be read leaves the question.
+			const preApproved = (state?.autopilot === true && !otherOwner(selectorOwner(prSelector(ready)), state.repo))
+				|| mergeApproved(verdict.pr, ctx.sessionManager.getBranch(), await pilotAnswers(ctx.sessionManager.getSessionId(), ctx.sessionManager.getSessionFile()).catch(() => undefined));
 			if (!preApproved && (!ctx.hasUI || !(await ctx.ui.confirm("Put PR live for review?", "The PR passed the ship gate. Mark this draft ready for human review?")))) {
 				return { block: true, reason: "The PR remains a draft until the operator approves putting it live." };
 			}
@@ -476,7 +480,7 @@ export default function ship(pi: ExtensionAPI) {
 			"Pass contract at the plan stage: implement is refused without one. Pass rejected for each approach a reviewer or the user rejects. Both show on every read and come back after a compaction or a resume.",
 			"draft_pr and ready_gate are refused until a test, typecheck, or lint bash command exits 0 in this session after the last edit, write, or task call, except that a check whose checkout ship fingerprinted counts while that checkout's files read the same as while it ran, whatever ran since, so a bash or eval command or a subagent that changed them voids it and an edit put back keeps it, while one it could not fingerprint, such as a check run beside a tool call other than `read`, `wait`, or `task`, counts only when no bash call running more than checks, the format checks of .omp/ci-local.json included, came after it, and one beside a `task` while a file was written never counts, until each format check the repository's .omp/ci-local.json maps (such as `prettier --check` or `npm run format:check`) exits 0 after that last call, and while the branch changes a file outside the contract's files_to_change other than a lockfile or generated file, unless a constraint names scope-change; with a contract's test_first, both are also refused until a branch commit changing only that test comes before the first commit changing code, and while a later commit leaves that test different from how it was committed, since a fix may not change the test that judges it. Both are refused while the branch changes code together with a file that judges it: .omp/land.json, .omp/ci-local.json, .omp/proof-paths, a script their commands run, or a file a glob of .omp/proof-paths matches; those land first on a branch of their own. These branch checks read the checkout that passing command ran in, from its cd or bash cwd. A call in the same batch as a check is refused too: wait for the check's result, then record the stage. Without refusing, each also reports which commands the repository's .omp/targeted-checks.json (path globs to a command or a list, as in .omp/ci-local.json) names for the branch's files did not pass after the last edit, and the ship trace records both lists.",
 			"draft_pr, ready_gate, and `gh pr ready` are also refused while the branch changes a file `.omp/ui-paths` matches and no screenshot tool call, `read` of a png, jpg, webp, or gif image, or bash run of `browse.ts` succeeded in this session after the last edit, write, or task call that named such a file; `bun scripts/browse.ts <url>` and a `read` of its screenshot lift it. Reading again an image already read before that edit counts only once a later call names its file, as one that takes it again does.",
-			"Advancing to draft_pr, interface_review, thermonuclear, ready_gate, or live is refused until the stage before it has its output, passed as output keyed by that stage; `gh pr ready` is blocked until the ready gate's output is recorded. draft_pr reuses the branch's open PR when one exists.",
+			"Advancing to draft_pr, interface_review, thermonuclear, ready_gate, or live is refused until the stage before it has its output, passed as output keyed by that stage; `gh pr ready` is blocked until the ready gate's output is recorded, then asks the user, unless their last answer to an `ask` question about merging that one PR, named with its repository and number, was a plain yes. draft_pr reuses the branch's open PR when one exists.",
 			`A PR changing at most ${FAST_PATH.lines} lines in ${FAST_PATH.files} files, none a schema, public-interface, \`${REVIEWS.thermonuclear.pathsFile}\`, or judging file, takes the fast path: neither review is needed, and advancing past them records each as an empty verdict list marked skipped.`,
 			"Pass posted after each Slack post or Linear link you make for a PR; every read lists them, and recording one again is a no-op.",
 			"Pass autopilot: true when the user asks to ship without a prompt per step: every read then gives the autopilot's next step and the cases that still stop it, and `gh pr ready` on the run's own PR no longer asks the user.",

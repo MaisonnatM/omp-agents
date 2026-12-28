@@ -11,7 +11,9 @@ import { checkBash, checkRead } from "../../templates/omp/agent/extensions/bash-
 import { tickRefusal } from "../../templates/omp/agent/extensions/project/brief";
 import { located } from "../../templates/omp/agent/extensions/shell/commands";
 import { untrustedFetch } from "../../templates/omp/agent/extensions/untrusted-reader/rules";
+import { mergeApproved } from "../../templates/omp/agent/extensions/ship/approval";
 import { contentFingerprint, ProofTracker } from "../../templates/omp/agent/extensions/ship/proof";
+import { ghPr, prSelector } from "../../templates/omp/agent/extensions/ship/publish";
 import { staleStatusRefusal } from "../../templates/omp/agent/extensions/ship/status-source";
 import { RULES } from "../lint/rules";
 
@@ -99,7 +101,7 @@ async function batchTracker(runs: Run[], repo: string): Promise<ProofTracker | u
 export interface Case {
 	id: string;
 	gate: "bash-guard" | "untrusted-reader" | "ship" | "lint" | "project";
-	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push`, `local-main` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, `unseen`, `approved-test`, `proof-mix`, `scope`, `same-call-contract`, or `fingerprint`, which fires when no fingerprint can stand for a check line, for ship, a rule id of `scripts/lint/rules.ts` for lint, `tick` for project. */
+	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push`, `local-main` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, `unseen`, `approved-test`, `proof-mix`, `scope`, `same-call-contract`, `live-question`, which fires when putting a PR live still asks the user, or `fingerprint`, which fires when no fingerprint can stand for a check line, for ship, a rule id of `scripts/lint/rules.ts` for lint, `tick` for project. */
 	rule: string;
 	tool: "bash" | "read" | "ship_stage" | "write" | "project_update";
 	/**
@@ -108,6 +110,7 @@ export interface Case {
 	 * For `same-call-contract`: the contract the call `passed`, the one `recorded` before it, and the branch's `commits` and `edited` tests as above.
 	 * For `proof-mix`: the files the branch `changed` and the base's `landJson`, `ciLocal`, and `proofPaths`. For lint: the file's `path` and the `content` written to it.
 	 * For `scope`: the contract's `filesToChange`, the `commits` the branch `feat` has past `main`, oldest first, and the `openPrs`, each with `fork`, the one of those commits where `feat` left its branch.
+	 * For `live-question`: the `gh pr ready <number> -R <owner/name>` command, and what came before it in the session: the user's `answered` question, or a `message` delivered to it.
 	 * For `tick`: the `session` that ticks a step, the one that holds it (`holder`), if any, and the project's `pilot`, if any.
 	 */
 	input: {
@@ -132,6 +135,8 @@ export interface Case {
 		recorded?: Planned;
 		filesToChange?: string[];
 		openPrs?: (OpenPr & { fork?: string })[];
+		answered?: { question: string; answer: string };
+		message?: string;
 		session?: string;
 		holder?: string;
 		pilot?: string;
@@ -225,6 +230,22 @@ async function verdict(c: Case, repo: string): Promise<{ fired: boolean; detail:
 		const changed = new Set(commits.slice(commits.findIndex(({ sha }) => sha === base) + 1).flatMap(({ files }) => files));
 		const refusal = scopeRefusal("draft_pr", { files_to_change: filesToChange, constraints: [] }, [...changed], base ?? "main");
 		return { fired: refusal !== undefined, detail: refusal ?? "" };
+	}
+	if (c.rule === "live-question") {
+		const { command = "", answered, message } = c.input;
+		const entries = answered
+			? [
+				{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "ask", name: "ask", arguments: { html: `<form>${answered.question}</form>` } }] } },
+				{ type: "message", message: { role: "toolResult", toolCallId: "ask", toolName: "ask", content: [{ type: "text", text: "User answers:\n{}" }], details: { answers: [{ name: "q", ...answered }] } } },
+			]
+			: [{ type: "message", message: { role: "user", content: [{ type: "text", text: message }] } }];
+		const asks = located(command, repo).some(({ words }) => {
+			const ready = ghPr(words, "ready");
+			if (!ready) return false;
+			const [number, , name = ""] = prSelector(ready);
+			return !mergeApproved({ repo: name, number: Number(number) }, entries);
+		});
+		return { fired: asks, detail: asks ? "asks before putting the PR live" : "" };
 	}
 	if (c.rule === "unseen") {
 		const { uiPaths } = c.input;
