@@ -1,5 +1,5 @@
 diff --git a/docs/non-compaction-retry-policy.md b/docs/non-compaction-retry-policy.md
-index 3e6545f..aa660a8 100644
+index 2e27f3c..1883d05 100644
 --- a/docs/non-compaction-retry-policy.md
 +++ b/docs/non-compaction-retry-policy.md
 @@ -204,6 +204,7 @@ Defined in `packages/coding-agent/src/session/settings.ts`:
@@ -12,7 +12,7 @@ index 3e6545f..aa660a8 100644
  
 @@ -300,3 +301,35 @@ A new retry chain can still start later on a future retryable error after counte
  - A same-provider Anthropic fallback candidate is skipped while the latest assistant turn carries signed or redacted thinking from a different model and another attempt on the signing model follows; a classifier refusal, account-policy denial, non-retryable error, wait past `retry.maxDelayMs`, spent retry budget, or (only when `retry.rateLimitWalksChain` is `true`) a rate limit on the signing model moves to that candidate, and Anthropic drops the earlier thinking blocks the new model cannot read. The exception is a usage-limit wait past `retry.maxDelayMs` that the authoritative usage-reset opt-in (`retry.waitForUsageReset`) waits out: the signing model is retried after the reset, so the candidate stays skipped. While a classifier refusal's fallback credit can still be redeemed, only the credit's target models pass.
- - Usage-aware preflight runs before a provider request when `retry.usageAwareFallback` is enabled. It prefers healthy same-provider coding-plan accounts before configured model fallback; ordinary configured API keys are excluded. Unknown/unmapped usage fails open. `retry.modelFallback` gates model switching, not the preflight's account selection or `"fail-closed"` policy. At the reserve threshold, `"confirm"` asks interactive sessions and keeps the current model when declined; sessions without a confirmation UI automatically apply an eligible fallback. `"auto"` applies an eligible fallback without asking. `"fail-closed"` rejects reserve or depleted usage instead of spending it or selecting a fallback. Depleted usage under the other policies applies an eligible fallback without a reserve confirmation.
+ - Usage-aware preflight runs before a provider request when `retry.usageAwareFallback` is enabled. It prefers healthy same-provider coding-plan accounts before configured model fallback; ordinary configured API keys are excluded. Unknown/unmapped usage fails open. `retry.modelFallback` gates model switching, not the preflight's account selection or `"fail-closed"` policy. At the reserve threshold, `"confirm"` asks interactive sessions and keeps the current model when declined; sessions without a confirmation UI automatically apply an eligible fallback. `"auto"` applies an eligible fallback without asking. `"fail-closed"` rejects reserve or depleted usage instead of spending it or selecting a fallback. Depleted usage under the other policies applies an eligible fallback without a reserve confirmation. Under `cooldown-expiry`, a usage fallback returns to the model it left at the next restore point once that model's usage reads healthy, even before its reported reset; `/switch` and `/model` without arguments, and the `/switch` picker, name the model it stands in for. An explicit model pick ends the episode.
  - A prompt whose active model has no usable credential walks `retry.fallbackChains` (gated by `retry.modelFallback`) before failing with `No API key found`. The switch is not pinned, so `cooldown-expiry` restores the primary once its credential returns.
 +
 +## Paid-last-resort routing
@@ -35,7 +35,7 @@ index 3e6545f..aa660a8 100644
 +2. Prefer healthy included quota. Unknown included quota and positive reserve remain included routes, not evidence that paid funding is needed. Numeric zero remaining is depleted even if the provider labels the window `ok`. Existing reserve confirmation and fail-closed policies still apply.
 +3. Admit the paid selector only when every eligible included route is depleted or unavailable. A disabled provider, incompatible model, inaccessible child account pool, or account-access restriction cannot be bypassed.
 +4. Require an inspectable credential whose report explicitly enables usable paid funding. Cursor reports with `onDemand.enabled: true` and a null limit represent unlimited funding. Disabled funding, exhausted capped funding, missing reports, and active credential blocks are rejected, even for a single account.
-+5. Recheck included quota on each later logical prompt. Restored included quota replaces paid routing even when the fallback is pinned or `retry.fallbackRevertPolicy` is `never`. Configured role primaries do not change.
++5. Recheck included quota on each later logical prompt. Restored included quota replaces paid routing even when the fallback is pinned or `retry.fallbackRevertPolicy` is `never`. Configured role primaries do not change. A switch from one included route to another follows `retry.fallbackRevertPolicy`: under `cooldown-expiry`, the session returns to its original model once that model's usage reads healthy.
 +
 +Sessions that disable model fallback, such as per-call `model` subagents, never enter paid-last-resort routing and keep their requested model.
 +
@@ -47,11 +47,11 @@ index 3e6545f..aa660a8 100644
 +
 +Cursor uses the same completion transport for included and on-demand requests. This policy controls deliberate local routing using reported quota. It does not disable Cursor's server-side automatic billing or guarantee zero incidental overage when reports are stale or unknown.
 diff --git a/docs/settings.md b/docs/settings.md
-index bc4d558..a69b64d 100644
+index eeaa061..e76ea84 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -716,6 +716,7 @@ providers:
- | `retry.fallbackRevertPolicy`             | enum    | `cooldown-expiry` | `cooldown-expiry` returns to the primary model once its suppression window ends; `never` stays on the fallback until switched manually.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+@@ -718,6 +718,7 @@ providers:
+ | `retry.fallbackRevertPolicy`             | enum    | `cooldown-expiry` | `cooldown-expiry` returns to the primary model once its suppression window ends, or after a usage fallback once its usage reads healthy; `never` stays on the fallback until switched manually.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
  | `retry.waitForUsageReset`                | boolean | `false`           | Allow provider-stated usage-limit waits past `retry.maxDelayMs` when a reset hint or complete usage report supplies authoritative timing. Waits are abortable but can also hold subagents.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
  | `retry.usageAwareFallback`               | boolean | `false`           | Before a turn, use reliable coding-plan quota reports to prefer healthy same-provider accounts and then configured fallback models. Unknown usage keeps the current model; ordinary API keys are excluded.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 +| `retry.paidFallback`                     | string  | `""`              | Optional paid-last-resort chat selector, such as `cursor/claude-opus-5-5`. Requires `retry.usageAwareFallback` and `retry.modelFallback`. Sessions exhaust eligible configured included plans before admitting explicitly enabled, usable paid funding. Separate from ordinary fallback chains and auxiliary consumers. See [paid fallback policy](./non-compaction-retry-policy.md#paid-last-resort-routing).                                                                                                                                                                                                                                                                                                      |
@@ -59,10 +59,10 @@ index bc4d558..a69b64d 100644
  | `retry.usageReservePolicy`               | enum    | `confirm`         | `confirm`, `auto`, `fail-closed`. At reserve, `confirm` asks when an interactive confirmer is available and otherwise auto-falls back; exhausted quota can fall back without confirmation. `fail-closed` blocks known reserve/depleted quota rather than spending it.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
  | `providers.anthropic.serverSideFallback` | boolean | `false`           | Opt in to Anthropic's `server-side-fallback-2026-06-01` beta for eligible direct Claude Fable/Mythos requests. The catalog-owned server-side chain currently targets `claude-opus-5`, not `claude-opus-5-5`; unsupported models and hosts have no chain.                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 diff --git a/packages/ai/src/auth/cascade.ts b/packages/ai/src/auth/cascade.ts
-index 56c536c..3abb52a 100644
+index 673c941..7ca2b5b 100644
 --- a/packages/ai/src/auth/cascade.ts
 +++ b/packages/ai/src/auth/cascade.ts
-@@ -540,6 +540,10 @@ export class KeyCascade implements KeysApi {
+@@ -546,6 +546,10 @@ export class KeyCascade implements KeysApi {
  		// runtime, models.yml, stored, env or broker.
  		if (providerPauseReason(provider) !== undefined) return undefined;
  		const restricted = this.#deps.affinity.isRestricted(provider, sessionId);
@@ -73,7 +73,7 @@ index 56c536c..3abb52a 100644
  		// Runtime override takes highest priority
  		const runtimeKey = restricted ? undefined : this.#deps.overrides.runtimeKey(provider);
  		if (runtimeKey) {
-@@ -614,9 +618,15 @@ export class KeyCascade implements KeysApi {
+@@ -621,9 +625,15 @@ export class KeyCascade implements KeysApi {
  			provider,
  			sessionId,
  			options,
@@ -201,7 +201,7 @@ index 095d0ed..caf5dba 100644
  		reserveMeasured: candidate.reserveMeasured,
  		allowanceSpent: candidate.allowanceSpent,
 diff --git a/packages/ai/src/auth/rotation.ts b/packages/ai/src/auth/rotation.ts
-index 0e249fd..54263fa 100644
+index 7d45861..6b33494 100644
 --- a/packages/ai/src/auth/rotation.ts
 +++ b/packages/ai/src/auth/rotation.ts
 @@ -199,10 +199,11 @@ export class RateLimits implements LimitsApi {
@@ -249,7 +249,7 @@ index 0e249fd..54263fa 100644
  			if (!sessionCredential) {
  				// A request-layer recovery may have already recorded the refusal and dropped the pin.
 diff --git a/packages/ai/src/auth/select.ts b/packages/ai/src/auth/select.ts
-index bf97246..e80ceef 100644
+index eb59c9f..2f6b7e8 100644
 --- a/packages/ai/src/auth/select.ts
 +++ b/packages/ai/src/auth/select.ts
 @@ -3,7 +3,7 @@ import * as AIError from "../error";
@@ -398,7 +398,7 @@ index bf97246..e80ceef 100644
  							serviceTierOffered:
  								tier && currentIndex !== -1
  									? this.#offersServiceTier(provider, providerKey, selection, usage, tier, currentIndex)
-@@ -1181,12 +1223,17 @@ export class CredentialSelector {
+@@ -1177,12 +1219,17 @@ export class CredentialSelector {
  		}
  
  		const passes = [{ allowBlocked: false, enforcePlanRequirement, enforceAccounts }];
@@ -422,7 +422,7 @@ index bf97246..e80ceef 100644
  		// Blocked candidates rank earliest-unblock first, which would route a
  		// blocked explicit pin to an equally blocked sibling. Once the strict
  		// pass finds no unblocked account, the user's pin goes first.
-@@ -1216,6 +1263,7 @@ export class CredentialSelector {
+@@ -1215,6 +1262,7 @@ export class CredentialSelector {
  					allowBlocked: pass.allowBlocked,
  					prefetchedUsage: candidate.usage,
  					usagePrechecked: candidate.usageChecked,
@@ -430,7 +430,7 @@ index bf97246..e80ceef 100644
  					planGate,
  					enforcePlanRequirement: pass.enforcePlanRequirement,
  					strategy,
-@@ -1335,6 +1383,7 @@ export class CredentialSelector {
+@@ -1360,6 +1408,7 @@ export class CredentialSelector {
  			prefetchedUsage = null,
  			usagePrechecked = false,
  			planGate: providedPlanGate,
@@ -438,7 +438,7 @@ index bf97246..e80ceef 100644
  			enforcePlanRequirement,
  			strategy,
  			rankingContext,
-@@ -1369,9 +1418,12 @@ export class CredentialSelector {
+@@ -1394,9 +1443,12 @@ export class CredentialSelector {
  		const applyPlanFilter = enforcePlanRequirement ?? hasPlanRequirement;
  		let usage: UsageReport | null = null;
  		let usageChecked = false;
@@ -453,7 +453,7 @@ index bf97246..e80ceef 100644
  			(applyPlanFilter && planGate?.(report) !== true) ||
  			(checkUsage &&
  				!allowBlocked &&
-@@ -1386,12 +1438,22 @@ export class CredentialSelector {
+@@ -1411,12 +1463,22 @@ export class CredentialSelector {
  					blockScope,
  					Date.now(),
  				) !== undefined);
@@ -477,9 +477,9 @@ index bf97246..e80ceef 100644
  				usage = await this.#deps.usage.known(provider, selection.credential, options);
  				usageChecked = true;
  			}
-@@ -1427,13 +1489,34 @@ export class CredentialSelector {
- 				if (rowId !== undefined) this.#deps.pool.replaceById(provider, rowId, updated);
- 			}
+@@ -1446,13 +1508,34 @@ export class CredentialSelector {
+ 			const updated = mergeRefreshedCredential(selection.credential, result.newCredentials);
+ 			this.#saveRefreshedSelection(provider, selection, credentialId, updated);
  			if ((checkUsage && !allowBlocked) || hasPlanRequirement) {
 -				const sameAccount = selection.credential.accountId === updated.accountId;
 +				const updatedUsageIdentity =
@@ -514,7 +514,7 @@ index bf97246..e80ceef 100644
  			if (options?.recordAffinity !== false) {
  				this.#deps.affinity.recordSelection(
 diff --git a/packages/ai/src/auth/types.ts b/packages/ai/src/auth/types.ts
-index 29a32b8..c26e0b7 100644
+index fa18620..d1587f5 100644
 --- a/packages/ai/src/auth/types.ts
 +++ b/packages/ai/src/auth/types.ts
 @@ -13,6 +13,7 @@ import type {
@@ -1021,7 +1021,7 @@ index ead642c..87b7e43 100644
  				signal,
  				apiKey: previousKey,
 diff --git a/packages/coding-agent/src/config/model-registry.ts b/packages/coding-agent/src/config/model-registry.ts
-index 9b71a03..04dba4c 100644
+index a395188..09f5ab8 100644
 --- a/packages/coding-agent/src/config/model-registry.ts
 +++ b/packages/coding-agent/src/config/model-registry.ts
 @@ -5832,19 +5832,20 @@ export class ModelRegistry {
@@ -1047,7 +1047,7 @@ index 9b71a03..04dba4c 100644
  		});
  	}
  
-@@ -5900,7 +5901,7 @@ export class ModelRegistry {
+@@ -5901,7 +5902,7 @@ export class ModelRegistry {
  		if (this.#isProviderDisabled(provider)) return undefined;
  		if (options?.forceRefresh) this.#invalidateProviderCommandConfigs(provider);
  		if (this.#isKeylessProvider(provider)) {
@@ -1056,7 +1056,7 @@ index 9b71a03..04dba4c 100644
  		}
  		const model = options?.modelId ? this.find(provider, options.modelId) : undefined;
  		const accountAccess = model?.accountAccess;
-@@ -5914,6 +5915,7 @@ export class ModelRegistry {
+@@ -5915,6 +5916,7 @@ export class ModelRegistry {
  			refreshReason: options?.refreshReason,
  			rejectedAccessToken: options?.rejectedAccessToken,
  			signal: options?.signal,
@@ -1065,14 +1065,15 @@ index 9b71a03..04dba4c 100644
  	}
  
 diff --git a/packages/coding-agent/src/sdk.ts b/packages/coding-agent/src/sdk.ts
-index c80d4ca..275a64c 100644
+index 7737076..28a4604 100644
 --- a/packages/coding-agent/src/sdk.ts
 +++ b/packages/coding-agent/src/sdk.ts
-@@ -289,11 +289,19 @@ import { clampProviderContextAudio } from "./session/provider-audio-budget";
+@@ -290,12 +290,20 @@ import { loadProviderMedia } from "./session/provider-media";
  import {
  	expandDefaultRetryFallbackChains,
  	findRetryFallbackCandidates,
 +	formatRetryFallbackSelector,
+ 	getRetryFallbackRevertPolicy,
  	installRetryFallbackRole,
  	parseRetryFallbackSelector,
  	type RetryFallbackResolutionContext,
@@ -1085,10 +1086,10 @@ index c80d4ca..275a64c 100644
 +} from "./session/usage-aware-routing";
 +import { modelKind } from "@oh-my-pi/pi-catalog/types";
 +import { resolveModelOverride } from "./config/model-resolver";
- import { describeUsageFallback } from "./session/retry-fallback-reason";
+ import { describeUsageFallback, earliestUsageReset } from "./session/retry-fallback-reason";
  import { kUsageLimitRequestProvider } from "./session/turn-recovery";
  import { getReadableCompactionEntry, getRestorableSessionModels } from "./session/session-context";
-@@ -360,11 +368,15 @@ import { isMainThread } from "./thread/identity";
+@@ -362,11 +370,15 @@ import { isMainThread } from "./thread/identity";
  import type { StructuredSubagentSchemaMode } from "./task/task-details";
  import {
  	AUTO_THINKING,
@@ -1104,7 +1105,7 @@ index c80d4ca..275a64c 100644
  	shouldDisableReasoning,
  	type ThinkingLevelCeiling,
  	toReasoningEffort,
-@@ -478,6 +490,7 @@ import {
+@@ -481,6 +493,7 @@ import {
  	cfgProvidersCacheWarmingStrategy,
  	cfgRetryFallbackChains,
  	cfgRetryModelFallback,
@@ -1112,7 +1113,7 @@ index c80d4ca..275a64c 100644
  	cfgRetryUsageAwareFallback,
  	cfgRetryUsageReservePct,
  	cfgRetryUsageReservePolicy,
-@@ -2895,9 +2908,16 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
+@@ -2906,9 +2919,16 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
  	let toolRepoContext = initialActiveRepoContext;
  
  	let agent: Agent;
@@ -1131,9 +1132,9 @@ index c80d4ca..275a64c 100644
  	let hasSession = false;
  	let hasRegistered = false;
  	const restrictToolNames = options.restrictToolNames === true;
-@@ -3964,7 +3984,8 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
+@@ -4018,7 +4038,8 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
  				if (
- 					((modelFallbackEnabled && (hasUsageFallbackCandidate || usageFallbackTriggered)) ||
+ 					((modelFallbackEnabled && (hasUsageFallbackCandidate || usageSkips)) ||
  						usageReservePolicy === "fail-closed") &&
 -					cfgRetryUsageAwareFallback.get(settings)
 +					cfgRetryUsageAwareFallback.get(settings) &&
@@ -1141,7 +1142,7 @@ index c80d4ca..275a64c 100644
  				) {
  					let usageHealth: ModelUsageHealth | undefined;
  					try {
-@@ -4336,6 +4357,70 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
+@@ -4392,6 +4413,73 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
  				adoptThinkingForModel(refreshedModel);
  			}
  		}
@@ -1192,7 +1193,10 @@ index c80d4ca..275a64c 100644
 +					role: decision.candidate.chainKey,
 +					originalSelector,
 +					originalThinkingLevel: thinkingLevel,
-+					pinned: true,
++					pinned: !decision.primaryLow,
++					usageResetAt: decision.primaryLow
++						? (earliestUsageReset(decision.primaryLow, Date.now()) ?? null)
++						: undefined,
 +					billingIntent: decision.kind === "paid-last-resort" ? decision.kind : "default",
 +				};
 +				adoptThinkingForModel(model);
@@ -1212,7 +1216,7 @@ index c80d4ca..275a64c 100644
  
  		// A first-turn user tail has no assistant metadata to copy. Once startup
  		// has selected its final model, use that model to terminate the
-@@ -6296,6 +6381,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
+@@ -6357,6 +6445,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
  			assertDispatchModel: options.assertDispatchModel,
  			disableModelFallback: options.disableModelFallback,
  			initialRetryFallback,
@@ -1221,7 +1225,7 @@ index c80d4ca..275a64c 100644
  			prewalk,
  			suppressAutoPrewalk: options.suppressAutoPrewalk,
 diff --git a/packages/coding-agent/src/session/agent-session-types.ts b/packages/coding-agent/src/session/agent-session-types.ts
-index 7a605e4..19bb679 100644
+index 8cb67e1..4695c44 100644
 --- a/packages/coding-agent/src/session/agent-session-types.ts
 +++ b/packages/coding-agent/src/session/agent-session-types.ts
 @@ -16,6 +16,7 @@ import type {
@@ -1232,15 +1236,15 @@ index 7a605e4..19bb679 100644
  	ServiceTierByFamily,
  	SimpleStreamOptions,
  	ToolChoice,
-@@ -202,6 +203,7 @@ export interface InitialRetryFallbackState {
- 	originalThinkingLevel: ConfiguredThinkingLevel | undefined;
- 	/** Prevent cooldown restoration when startup selected this fallback from live usage health. */
+@@ -230,6 +231,7 @@ export interface InitialRetryFallbackState {
  	pinned?: boolean;
+ 	/** Only for usage fallbacks: earliest reported reset in epoch ms, shown to the user, or null when none was reported. */
+ 	usageResetAt?: number | null;
 +	billingIntent?: RequestBillingIntent;
  }
  
  /** Dependencies and initial state used to construct an AgentSession. */
-@@ -265,6 +267,8 @@ export interface AgentSessionConfig {
+@@ -293,6 +295,8 @@ export interface AgentSessionConfig {
  	disableModelFallback?: boolean;
  	/** Retry chain ownership when startup selected one of its fallback entries. */
  	initialRetryFallback?: InitialRetryFallbackState;
@@ -1250,10 +1254,10 @@ index 7a605e4..19bb679 100644
  	deferRetryFallbackValidation?: boolean;
  	/**
 diff --git a/packages/coding-agent/src/session/agent-session.ts b/packages/coding-agent/src/session/agent-session.ts
-index d11b041..f4a92ac 100644
+index 43c82cf..2684682 100644
 --- a/packages/coding-agent/src/session/agent-session.ts
 +++ b/packages/coding-agent/src/session/agent-session.ts
-@@ -3175,6 +3175,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -3209,6 +3209,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		this.#fallbackChainValidationDeferred = config.deferRetryFallbackValidation === true;
  		this.#recovery = new TurnRecovery(recoveryHost, {
  			initialRetryFallback: config.initialRetryFallback,
@@ -1261,7 +1265,7 @@ index d11b041..f4a92ac 100644
  			deferFallbackChainValidation: this.#fallbackChainValidationDeferred,
  			unexpectedStopJudgeTimeoutMs: config.unexpectedStopJudgeTimeoutMs,
  		});
-@@ -9456,6 +9457,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -9653,6 +9654,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		return allowed;
  	}
  
@@ -1272,7 +1276,7 @@ index d11b041..f4a92ac 100644
  	async #runUsageAwarePreflight(signal?: AbortSignal): Promise<boolean> {
  		if (signal?.aborted) return false;
  		const generation = this.#promptGeneration;
-@@ -12388,7 +12393,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -12599,7 +12604,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			}
  
  			// Validate API key; a provider without one walks the retry fallback chain first.
@@ -1284,25 +1288,10 @@ index d11b041..f4a92ac 100644
  				if (setupAbort.signal.aborted) return false;
  				throw new PromptPreflightError(
 diff --git a/packages/coding-agent/src/session/retry-fallback-chains.ts b/packages/coding-agent/src/session/retry-fallback-chains.ts
-index 74f8a0b..6115059 100644
+index 35a98c1..529610b 100644
 --- a/packages/coding-agent/src/session/retry-fallback-chains.ts
 +++ b/packages/coding-agent/src/session/retry-fallback-chains.ts
-@@ -1,5 +1,5 @@
- import type { ThinkingLevel } from "@oh-my-pi/pi-agent-core";
--import type { Model } from "@oh-my-pi/pi-ai";
-+import type { Model, RequestBillingIntent } from "@oh-my-pi/pi-ai";
- import type { ModelRegistry } from "../config/model-registry";
- import { cfgModelRoles } from "../config/model-settings";
- import { formatModelSelectorValue, parseModelString } from "../config/model-selector";
-@@ -60,6 +60,7 @@ export interface ActiveRetryFallbackState {
- 	originalThinkingLevel: ConfiguredThinkingLevel | undefined;
- 	lastAppliedFallbackThinkingLevel: ConfiguredThinkingLevel | undefined;
- 	pinned: boolean;
-+	billingIntent?: RequestBillingIntent;
- 	/**
- 	 * Set once a turn on the fallback target settles successfully. Until then the
- 	 * switch is only a routing decision — nothing has been produced by the new
-@@ -165,8 +166,8 @@ export function parseRetryFallbackWildcard(
+@@ -172,8 +172,8 @@ export function parseRetryFallbackWildcard(
  	return { provider: template.slice(0, slash), idPrefix: template.slice(slash + 1) };
  }
  
@@ -1313,7 +1302,7 @@ index 74f8a0b..6115059 100644
  	return formatModelSelectorValue(formatModelStringWithRouting(model), thinkingLevel);
  }
  
-@@ -571,7 +572,7 @@ export function resolveRetryFallbackChainKey(
+@@ -578,7 +578,7 @@ export function resolveRetryFallbackChainKey(
   * openrouter/google/x). Ids the target provider lacks are skipped by the
   * candidate loop's registry lookup.
   */
@@ -1323,7 +1312,7 @@ index 74f8a0b..6115059 100644
  	entry: string,
  	current: RetryFallbackSelector | undefined,
 diff --git a/packages/coding-agent/src/session/settings.ts b/packages/coding-agent/src/session/settings.ts
-index 96266fc..25589ef 100644
+index 47c7436..dfb7001 100644
 --- a/packages/coding-agent/src/session/settings.ts
 +++ b/packages/coding-agent/src/session/settings.ts
 @@ -1029,6 +1029,12 @@ export const cfgRetryUsageReservePolicy = register({
@@ -1340,7 +1329,7 @@ index 96266fc..25589ef 100644
  	id: "retry.fallbackChains",
  	type: "record",
 diff --git a/packages/coding-agent/src/session/turn-recovery.ts b/packages/coding-agent/src/session/turn-recovery.ts
-index 406d9bf..05380fc 100644
+index 075d7ee..a3528f9 100644
 --- a/packages/coding-agent/src/session/turn-recovery.ts
 +++ b/packages/coding-agent/src/session/turn-recovery.ts
 @@ -16,6 +16,7 @@ import type {
@@ -1351,7 +1340,7 @@ index 406d9bf..05380fc 100644
  	TextContent,
  	ToolChoice,
  	AnthropicFallbackCreditHandle,
-@@ -117,6 +118,12 @@ import { isUserQueuedMessage } from "./queued-messages";
+@@ -118,6 +119,12 @@ import { isUserQueuedMessage } from "./queued-messages";
  import { sameMessageContent, sessionMessagePersistenceKey } from "./turn-persistence";
  import { journalJudgmentUsage } from "../judgment";
  import { classifyUnexpectedStop, isUnexpectedStopCandidate } from "./unexpected-stop-classifier";
@@ -1364,7 +1353,7 @@ index 406d9bf..05380fc 100644
  import { UsageResetWait } from "./usage-reset-wait";
  
  import {
-@@ -124,6 +131,7 @@ import {
+@@ -125,6 +132,7 @@ import {
  	cfgRetry,
  	cfgRetryEnabled,
  	cfgRetryModelFallback,
@@ -1372,7 +1361,7 @@ index 406d9bf..05380fc 100644
  	cfgRetryUsageAwareFallback,
  	cfgRetryUsageReservePct,
  	cfgRetryUsageReservePolicy,
-@@ -440,6 +448,7 @@ export interface TurnRecoveryHost {
+@@ -441,6 +449,7 @@ export interface TurnRecoveryHost {
  /** Construction-time retry state restored from model selection. */
  export interface TurnRecoveryOptions {
  	initialRetryFallback?: InitialRetryFallbackState;
@@ -1380,7 +1369,7 @@ index 406d9bf..05380fc 100644
  	/** Skip construction-time fallback-chain validation; the owner runs {@link TurnRecovery.validateRetryFallbackChains}. */
  	deferFallbackChainValidation?: boolean;
  	/**
-@@ -525,6 +534,7 @@ export class TurnRecovery {
+@@ -526,6 +535,7 @@ export class TurnRecovery {
  	#retryPromise: Promise<void> | undefined;
  	#retryResolve: (() => void) | undefined;
  	#activeRetryFallback: ActiveRetryFallbackState | undefined;
@@ -1388,7 +1377,7 @@ index 406d9bf..05380fc 100644
  	#activeFallbackCreditRedemption?: {
  		targetSelector: string;
  		handle: AnthropicFallbackCreditHandle;
-@@ -612,6 +622,7 @@ export class TurnRecovery {
+@@ -613,6 +623,7 @@ export class TurnRecovery {
  	constructor(host: TurnRecoveryHost, options: TurnRecoveryOptions = {}) {
  		this.#host = host;
  		this.#unexpectedStopJudgeTimeoutMs = options.unexpectedStopJudgeTimeoutMs ?? UNEXPECTED_STOP_TIMEOUT_MS;
@@ -1396,7 +1385,7 @@ index 406d9bf..05380fc 100644
  		if (options.initialRetryFallback) {
  			this.#activeRetryFallback = {
  				...options.initialRetryFallback,
-@@ -633,6 +644,11 @@ export class TurnRecovery {
+@@ -634,6 +645,11 @@ export class TurnRecovery {
  		return this.#retryPromise;
  	}
  
@@ -1408,7 +1397,7 @@ index 406d9bf..05380fc 100644
  	/** Whether the CURRENT session's model was reached by fallback routing. */
  	get #fallbackRouted(): boolean {
  		return (
-@@ -1141,6 +1157,7 @@ export class TurnRecovery {
+@@ -1142,6 +1158,7 @@ export class TurnRecovery {
  							modelScoped: AIError.isModelScopedLimit(message),
  							baseUrl: activeModel.baseUrl,
  							modelId: activeModel.id,
@@ -1416,8 +1405,8 @@ index 406d9bf..05380fc 100644
  							signal: bookkeepingTimeout,
  						},
  					);
-@@ -2558,12 +2575,229 @@ export class TurnRecovery {
- 		return candidates.filter(candidate => provider !== undefined && candidate.provider === provider);
+@@ -2579,12 +2596,235 @@ export class TurnRecovery {
+ 		});
  	}
  
 +	async #applyIncludedFirstRouting(
@@ -1597,7 +1586,13 @@ index 406d9bf..05380fc 100644
 +			decision.candidate.selector,
 +			currentSelector,
 +			{
-+				pinFallback: billingIntent === "paid-last-resort" || !retry || retry.pinFallback === true,
++				// A switch made for low usage ends once that usage recovers: omp's restore checks an included
++				// route, and this routing rechecks a paid one on every prompt.
++				pinFallback: retry ? retry.pinFallback === true : !decision.primaryLow,
++				usageResetAt:
++					!retry && decision.primaryLow
++						? (earliestUsageReset(decision.primaryLow, Date.now()) ?? null)
++						: undefined,
 +				apiKey: decision.apiKey,
 +				signal,
 +				billingIntent,
@@ -1646,8 +1641,8 @@ index 406d9bf..05380fc 100644
 +		const currentSelector = formatRetryFallbackSelector(currentModel, this.#host.configuredThinkingLevel());
  		let health: ModelUsageHealth;
  		try {
- 			health = await this.#host.modelRegistry.authStorage.health.model(currentModel.provider, {
-@@ -2670,7 +2904,14 @@ export class TurnRecovery {
+ 			health = await this.#modelUsageHealth(currentModel, signal);
+@@ -2688,7 +2928,14 @@ export class TurnRecovery {
  		if (!cfgRetryModelFallback.get(this.#host.settings) || this.#host.modelFallbackDisabled?.()) return false;
  		const currentModel = this.#host.model();
  		if (!currentModel) return false;
@@ -1663,22 +1658,15 @@ index 406d9bf..05380fc 100644
  		const fallback = await this.#findKeyedRetryFallback(currentSelector, currentModel, signal);
  		if (!fallback) return false;
  		return this.applyRetryFallbackCandidate(fallback.role, fallback.selector, currentSelector, {
-@@ -2787,7 +3028,13 @@ export class TurnRecovery {
- 		role: string,
- 		selector: RetryFallbackSelector,
- 		currentSelector: string,
--		options: { pinFallback?: boolean; apiKey?: string; signal?: AbortSignal; cause: RetryFallbackCause },
-+		options: {
-+			pinFallback?: boolean;
-+			apiKey?: string;
-+			signal?: AbortSignal;
-+			cause: RetryFallbackCause;
+@@ -2802,6 +3049,7 @@ export class TurnRecovery {
+ 			apiKey?: string;
+ 			signal?: AbortSignal;
+ 			cause: RetryFallbackCause;
 +			billingIntent?: RequestBillingIntent;
-+		},
+ 		},
  	): Promise<boolean> {
  		const resolved = resolveModelOverride([selector.raw], this.#host.modelRegistry, this.#host.settings);
- 		const candidate = resolved.model ?? this.#host.modelRegistry.find(selector.provider, selector.id);
-@@ -2797,11 +3044,28 @@ export class TurnRecovery {
+@@ -2812,11 +3060,29 @@ export class TurnRecovery {
  		if (cfgOffline.get(this.#host.settings) && candidate.provider !== this.#host.model()?.provider) return false;
  		const apiKey =
  			options.apiKey ??
@@ -1701,6 +1689,7 @@ index 406d9bf..05380fc 100644
 +					originalThinkingLevel: this.#host.configuredThinkingLevel(),
 +					lastAppliedFallbackThinkingLevel: this.#host.configuredThinkingLevel(),
 +					pinned: options.pinFallback === true,
++					usageResetAt: options.usageResetAt,
 +					billingIntent: options.billingIntent,
 +				};
 +			return true;
@@ -1708,7 +1697,7 @@ index 406d9bf..05380fc 100644
  
  		// Capture the configured selector (auto-aware) so a fallback chain preserves
  		// `auto` instead of collapsing it to the level it resolved to this turn.
-@@ -2864,6 +3128,7 @@ export class TurnRecovery {
+@@ -2880,6 +3146,7 @@ export class TurnRecovery {
  			this.#activeRetryFallback.lastAppliedFallbackThinkingLevel = nextThinkingLevel;
  			this.#activeRetryFallback.pinned = this.#activeRetryFallback.pinned || options.pinFallback === true;
  		}
@@ -1716,7 +1705,7 @@ index 406d9bf..05380fc 100644
  		await this.#host.reconcileHead();
  		await this.#host.emitSessionEvent({
  			type: "retry_fallback_applied",
-@@ -2890,6 +3155,9 @@ export class TurnRecovery {
+@@ -2906,6 +3173,9 @@ export class TurnRecovery {
  			sameModelRetryAvailable?: boolean;
  		},
  	): Promise<boolean> {
@@ -1726,7 +1715,7 @@ index 406d9bf..05380fc 100644
  		const latestAssistant = options?.preserveFailedTurn
  			? failedMessage
  			: this.#host.agent.state.messages.findLast(
-@@ -3163,7 +3431,9 @@ export class TurnRecovery {
+@@ -3179,7 +3449,9 @@ export class TurnRecovery {
  			return false;
  		}
  		if (this.#hasReplayUnsafeOutput(message)) return false;
@@ -1737,15 +1726,16 @@ index 406d9bf..05380fc 100644
  		return this.retryFallbackChainKeys(currentSelector).some(
  			role => this.findRetryFallbackCandidates(role, currentSelector).length > 0,
  		);
-@@ -3230,6 +3500,7 @@ export class TurnRecovery {
+@@ -3245,7 +3517,7 @@ export class TurnRecovery {
+ 
  	async #maybeRestoreRetryFallbackPrimary(signal?: AbortSignal): Promise<boolean> {
  		const active = this.#activeRetryFallback;
- 		if (!active) return false;
-+		if (this.requestBillingIntent === "paid-last-resort") return false;
- 		if (active.pinned) return false;
- 		if (this.#getRetryFallbackRevertPolicy() !== "cooldown-expiry") return false;
+-		if (!active || !this.#canRestorePrimary(active)) return false;
++		if (!active || this.requestBillingIntent === "paid-last-resort" || !this.#canRestorePrimary(active)) return false;
  
-@@ -3247,7 +3518,7 @@ export class TurnRecovery {
+ 		const { originalSelector: originalSelectorRaw, originalThinkingLevel, lastAppliedFallbackThinkingLevel } = active;
+ 		const originalSelector = parseRetryFallbackSelector(originalSelectorRaw, this.#host.modelRegistry);
+@@ -3261,7 +3533,7 @@ export class TurnRecovery {
  
  		const currentModel = this.#host.model();
  		if (!currentModel) return false;
@@ -1754,7 +1744,17 @@ index 406d9bf..05380fc 100644
  		if (currentSelector === originalSelector.raw) {
  			if (!this.isRetryFallbackSelectorSuppressed(originalSelector)) {
  				this.clearActiveRetryFallback();
-@@ -3593,7 +3864,7 @@ export class TurnRecovery {
+@@ -3341,7 +3613,8 @@ export class TurnRecovery {
+ 		if (!selector) return undefined;
+ 		return {
+ 			selector: formatRetryFallbackBaseSelector(selector),
+-			returns: this.#canRestorePrimary(active),
++			// Paid routing goes back to included quota whatever the revert policy.
++			returns: this.requestBillingIntent === "paid-last-resort" || this.#canRestorePrimary(active),
+ 			resetsAt: active.usageResetAt ?? undefined,
+ 		};
+ 	}
+@@ -3648,7 +3921,7 @@ export class TurnRecovery {
  		}
  		const allowModelFallback = options?.allowModelFallback !== false && !this.#host.modelFallbackDisabled?.();
  		const currentSelector = currentModel
@@ -1763,7 +1763,7 @@ index 406d9bf..05380fc 100644
  			: undefined;
  		if (accountPolicyDenial && currentModel) {
  			const accountPolicyKey = `${currentModel.provider}/${currentModel.id}`;
-@@ -3613,6 +3884,7 @@ export class TurnRecovery {
+@@ -3668,6 +3941,7 @@ export class TurnRecovery {
  						error: message.errorClassificationMessage ?? errorMessage,
  						modelId: currentModel.id,
  						baseUrl: currentModel.baseUrl,
@@ -1773,10 +1773,10 @@ index 406d9bf..05380fc 100644
  						credentialId: message.credentialId,
 diff --git a/packages/coding-agent/src/session/usage-aware-routing.ts b/packages/coding-agent/src/session/usage-aware-routing.ts
 new file mode 100644
-index 0000000..f28f069
+index 0000000..a0af19c
 --- /dev/null
 +++ b/packages/coding-agent/src/session/usage-aware-routing.ts
-@@ -0,0 +1,227 @@
+@@ -0,0 +1,236 @@
 +import type { Model, ModelUsageHealth, RequestBillingIntent } from "@oh-my-pi/pi-ai";
 +import { buildModelProviderPriorityRank } from "@oh-my-pi/pi-catalog/identity";
 +import { modelKind } from "@oh-my-pi/pi-catalog/types";
@@ -1806,8 +1806,15 @@ index 0000000..f28f069
 +}
 +
 +export type UsageRoutingDecision =
-+	| { kind: "included"; candidate: UsageRoutingCandidate; apiKey: string; health: ModelUsageHealth }
-+	| { kind: "paid-last-resort"; candidate: UsageRoutingCandidate; apiKey: string }
++	| {
++			kind: "included";
++			candidate: UsageRoutingCandidate;
++			apiKey: string;
++			health: ModelUsageHealth;
++			/** Usage that ruled out the first preferred route, when its usage did. */
++			primaryLow?: ModelUsageHealth;
++	  }
++	| { kind: "paid-last-resort"; candidate: UsageRoutingCandidate; apiKey: string; primaryLow?: ModelUsageHealth }
 +	| { kind: "unavailable"; reason: string };
 +
 +/** Only configured chat routes enter the inventory, never the unconfigured catalog. */
@@ -1878,6 +1885,7 @@ index 0000000..f28f069
 +	const seen = new Set<string>();
 +	let reserve: { candidate: UsageRoutingCandidate; apiKey: string; health: ModelUsageHealth } | undefined;
 +	let hasUnspentUnselectablePlan = false;
++	let primaryLow: ModelUsageHealth | undefined;
 +	const preferred = new Set(options.preferred.map(candidate => candidate.selector.raw));
 +	for (const candidate of [...options.preferred, ...options.configured]) {
 +		signal?.throwIfAborted();
@@ -1900,6 +1908,8 @@ index 0000000..f28f069
 +			if (signal?.aborted) throw error;
 +			health = { state: "unknown", accounts: [] };
 +		}
++		if (candidate === options.preferred[0] && (health.state === "depleted" || health.state === "reserve"))
++			primaryLow = health;
 +		if (
 +			candidate === options.preferred[0] &&
 +			cfgRetryUsageReservePolicy.get(settings) === "fail-closed" &&
@@ -1960,10 +1970,9 @@ index 0000000..f28f069
 +		) {
 +			return { kind: "included", candidate: reserve.candidate, apiKey: reserve.apiKey, health: reserve.health };
 +		}
-+		return { kind: "included", candidate, apiKey, health };
++		return { kind: "included", candidate, apiKey, health, primaryLow };
 +	}
-+	if (reserve)
-+		return { kind: "included", candidate: reserve.candidate, apiKey: reserve.apiKey, health: reserve.health };
++	if (reserve) return { kind: "included", ...reserve, primaryLow };
 +	if (hasUnspentUnselectablePlan) {
 +		return {
 +			kind: "unavailable",
@@ -1991,7 +2000,7 @@ index 0000000..f28f069
 +						signal,
 +						billingIntent: "paid-last-resort",
 +					});
-+					if (apiKey) return { kind: "paid-last-resort", candidate, apiKey };
++					if (apiKey) return { kind: "paid-last-resort", candidate, apiKey, primaryLow };
 +				} catch (error) {
 +					if (signal?.aborted) throw error;
 +				}
@@ -2006,10 +2015,10 @@ index 0000000..f28f069
 +}
 diff --git a/packages/coding-agent/test/paid-cursor-routing.test.ts b/packages/coding-agent/test/paid-cursor-routing.test.ts
 new file mode 100644
-index 0000000..bd179b5
+index 0000000..7dde169
 --- /dev/null
 +++ b/packages/coding-agent/test/paid-cursor-routing.test.ts
-@@ -0,0 +1,472 @@
+@@ -0,0 +1,507 @@
 +import { describe, expect, test, vi } from "bun:test";
 +import { Database } from "bun:sqlite";
 +import * as fs from "node:fs/promises";
@@ -2032,6 +2041,7 @@ index 0000000..bd179b5
 +	fableFraction: number | null = 0.46,
 +	disabledProviders: string[] = [],
 +	usageReservePolicy: "auto" | "confirm" | "fail-closed" = "auto",
++	fallbackRevertPolicy: "cooldown-expiry" | "never" = "never",
 +) {
 +	const root = await fs.mkdtemp(path.join(os.tmpdir(), "omp-paid-routing-"));
 +	const quota = { opus: 1, fable: fableFraction, paidEnabled: true, failNext: false, reportsExhaustion: true };
@@ -2129,7 +2139,7 @@ index 0000000..bd179b5
 +		"retry.modelFallback": true,
 +		"retry.paidFallback": "cursor/claude-opus-5-5",
 +		"retry.fallbackChains": { default: ["cursor/claude-opus-5-5"] },
-+		"retry.fallbackRevertPolicy": "never",
++		"retry.fallbackRevertPolicy": fallbackRevertPolicy,
 +		"advisor.enabled": false,
 +		"security.enabled": false,
 +		"compaction.enabled": false,
@@ -2376,6 +2386,40 @@ index 0000000..bd179b5
 +			).toEqual(["stop", "stop", "stop", "stop"]);
 +			expect(routedProviders).toEqual(["cursor", "anthropic"]);
 +			expect(fixture.settings.getModelRole("default")).toBe("anthropic/claude-opus-5-5");
++		} finally {
++			await fixture.close();
++		}
++	});
++
++	test("returns from another included plan, then from paid through it, once the original plan recovers", async () => {
++		const fixture = await createRoutingFixture(0.46, [], "auto", "cooldown-expiry");
++		try {
++			const session = await fixture.start();
++			const served: (string | undefined)[] = [];
++			const prompt = async (opus: number, fable: number) => {
++				fixture.quota.opus = opus;
++				fixture.quota.fable = fable;
++				fixture.refresh();
++				await session.prompt("Return the transport marker.");
++				served.push(`${session.model?.provider}/${session.model?.id}`);
++			};
++			await prompt(1, 0.46);
++			expect(session.preferredModel).toMatchObject({ selector: "anthropic/claude-opus-5-5", returns: true });
++			await prompt(0.1, 0.46);
++			expect(session.preferredModel).toBeUndefined();
++			await prompt(1, 1);
++			expect(session.requestBillingIntent).toBe("paid-last-resort");
++			expect(session.preferredModel).toMatchObject({ selector: "anthropic/claude-opus-5-5", returns: true });
++			await prompt(1, 0.46);
++			expect(session.requestBillingIntent).toBe("default");
++			await prompt(0.1, 0.46);
++			expect(served).toEqual([
++				"anthropic/claude-fable-5-1",
++				"anthropic/claude-opus-5-5",
++				"cursor/claude-opus-5-5",
++				"anthropic/claude-fable-5-1",
++				"anthropic/claude-opus-5-5",
++			]);
 +		} finally {
 +			await fixture.close();
 +		}
