@@ -4,6 +4,17 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-28
+- You can ask an agent to message a session on another of your computers, or to start one there; it tells you when that computer is offline.
+- You can choose When calm and plugged in under Send later, and your message waits until your computer is not busy and is on its charger.
+- When you say yes to merging a pull request, the agent no longer asks again before putting that same pull request live.
+- Agents can again fix files in temporary folders with a short script, without being refused.
+- Agents working in a separate copy of a project can read files that exist only in the main copy, and are no longer refused over text they add to a file.
+- Agents can no longer edit the main copy of a project by accident through the current edit format.
+- An agent that opens a picture a running command is still making now waits up to 20 seconds for it, instead of failing.
+- Agents now run the last check themselves before they reply, instead of suggesting that you ask for it.
+- A project's Pilot is told that a step session stopped only if that is still true once the Pilot is free to read it.
+- Behind the scenes: the Daily harness loop counts a failure that comes back on a later day in the same session.
+- Behind the scenes: before a pull request goes further, checks joined together before a closing group of commands now count, and so does a check that ran beside subagents, as long as no file was written meanwhile.
 - A project's plan now names each step whose session waits on your answer, and a click opens the session at its question. Before, it only said that some step session waited.
 - Removed: the Start session buttons and Select mode of a project's plan. The Pilot starts the sessions of the steps; to start one by hand, open a new session in the project and write what it should do.
 - Settings › Extensions now says what reloading a running session picks up after a change: skills, commands, and agents. MCP servers still need a new session. Before, it named a command that does not exist.
