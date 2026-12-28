@@ -3,7 +3,6 @@ import type { ClientFrame } from "../shared/protocol";
 import { MAX_PROMPT_DOCUMENT_BYTES } from "../shared/prompt-files";
 import { MAX_PROMPT_IMAGE_BYTES, newSessionRequest } from "../shared/sessions";
 import type { RoutineSpec, Schedule } from "../routines";
-import { MAX_CAPTURE_ID } from "../shared/dictation";
 import { MAX_SCHEDULED_TEXT } from "../shared/scheduled";
 import { MAX_PULL_REQUEST_ATTACHMENTS, MAX_PULL_REQUEST_IMAGE_BYTES, type PullRequestChange } from "../shared/github";
 import type { ReviewDraftEdit } from "../shared/review-drafts";
@@ -344,23 +343,6 @@ describe("parseClientMsg", () => {
 		expect(msg({ t: "rename-session", sessionId: "s1", title: "  Billing migration \n" })).toEqual({ t: "rename-session", sessionId: "s1", title: "Billing migration" });
 		expect(msg({ t: "rename-session", sessionId: "s1", title: " \n " })).toBeNull();
 		expect(msg({ t: "rename-session", sessionId: "", title: "Billing" })).toBeNull();
-	});
-
-	test("dictation-start needs a capture id within omp's length and a directory", () => {
-		const start = { t: "dictation-start" as const, captureId: "c1", cwd: "~/code/app" };
-		expect(msg(start)).toEqual(start);
-		expect(msg({ ...start, captureId: "x".repeat(MAX_CAPTURE_ID) })).toEqual({ ...start, captureId: "x".repeat(MAX_CAPTURE_ID) });
-		expect(msg({ ...start, captureId: "x".repeat(MAX_CAPTURE_ID + 1) })).toBeNull();
-		expect(msg({ ...start, captureId: "  " })).toBeNull();
-		expect(msg({ ...start, captureId: 1 })).toBeNull();
-		expect(msg({ ...start, cwd: "" })).toBeNull();
-	});
-
-	test("dictation-stop and dictation-discard name the capture they end", () => {
-		expect(msg({ t: "dictation-stop", captureId: "c1" })).toEqual({ t: "dictation-stop", captureId: "c1" });
-		expect(msg({ t: "dictation-discard", captureId: "c1" })).toEqual({ t: "dictation-discard", captureId: "c1" });
-		expect(msg({ t: "dictation-stop", captureId: "" })).toBeNull();
-		expect(msg({ t: "dictation-discard" })).toBeNull();
 	});
 });
 

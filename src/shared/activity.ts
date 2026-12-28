@@ -384,8 +384,5 @@ export const ACTION_MESSAGES: Record<ClientMsg["t"], boolean> = {
 	preference: true,
 	"review-draft": true,
 	notice: false,
-	"dictation-start": true,
-	"dictation-stop": true,
-	"dictation-discard": true,
 	activity: false,
 };

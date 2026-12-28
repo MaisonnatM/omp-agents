@@ -7,7 +7,6 @@ import { openSocket, trustProject } from "./api";
 import { loadingToast, settleToast, toasts } from "./components/toaster";
 import { draftOf, liveDraftKey, NEW_DRAFT_KEY, putDraft } from "./composer-drafts";
 import { type DashboardState, initialState, reduce, type ServerAction } from "./dashboard-state";
-import { applyDictationMessage, dictationDisconnected } from "./dictation";
 import { folderName } from "./labels";
 import { setJobs } from "./jobs-store";
 import { setProgramStatuses } from "./program-statuses-store";
@@ -271,9 +270,6 @@ export function useDashboard(): Dashboard {
 					case "program-statuses":
 						setProgramStatuses(msg.list);
 						return;
-					case "dictation":
-						applyDictationMessage(msg);
-						return;
 					case "preferences":
 						// A server that keeps none yet, as after an upgrade, takes what this browser kept; the first page to seed wins.
 						if (msg.values === null) ws.send(JSON.stringify({ t: "preference", change: { op: "seed", values: storedPreferences() } } satisfies ClientMsg));
@@ -287,7 +283,6 @@ export function useDashboard(): Dashboard {
 			};
 			ws.onclose = () => {
 				if (disposed) return;
-				dictationDisconnected();
 				dispatch({ t: "connected", connected: false });
 				timer = window.setTimeout(connect, retryMs);
 				retryMs = Math.min(retryMs * 2, 5000);

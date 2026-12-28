@@ -12,7 +12,6 @@ import { mergedPullRequests } from "../pull-requests";
 import { createIntegrations, type Integrations } from "../integrations";
 import { errorText, isNonEmpty, isObject } from "../json";
 import type { LiveSession } from "../live-session";
-import { startDictation } from "../omp/dictation";
 import { agentDir } from "../omp/config";
 import { ompSandboxes } from "../omp/isolation";
 import { keptSessions } from "../omp/rpc";
@@ -95,7 +94,6 @@ import { SessionFiles } from "./session-files";
 import { RequestLedger } from "./request-ledger";
 import { ACTIVITY_KEPT_DAYS, ActivityStore } from "./activity-store";
 import { DAY_MS } from "../shared/days";
-import { Dictation } from "./dictation";
 import { createClientHandler } from "./socket";
 import { createStarter, joinAll, reattachAll, type SessionJoin } from "./start";
 import type { JsonInboxDir } from "./json-inbox";
@@ -203,7 +201,6 @@ export class Dashboard {
 	#stopMergeQueue = (): void => {};
 	readonly #loops: Loops;
 	readonly #requests: RequestLedger;
-	readonly #dictation = new Dictation(startDictation);
 	readonly #activity = new ActivityStore(activityDb);
 	readonly #selfUpdate: SelfUpdate;
 	/** The server, from {@link start} on; until then there is no socket to publish to. */
@@ -511,7 +508,6 @@ export class Dashboard {
 			sendScheduledNow: id => scheduledRunner.sendNow(id),
 			runRoutine: id => runner.runNow(id),
 			changeNotices: (ids, op) => notices.apply(ids, op),
-			dictation: this.#dictation,
 			owner: () => ownerLock.held,
 			activity: this.#activity,
 			relay: this.#relay,
@@ -671,7 +667,6 @@ export class Dashboard {
 		this.#views.watch(ws, [], [], []);
 		this.#relay.watch(ws, { t: "watch", views: [], trajectories: [], media: [] });
 		this.#requests.close(ws);
-		this.#dictation.close(ws);
 	}
 
 	/** The workspaces sessions count in: live ones first, then saved ones newest first. */

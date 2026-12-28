@@ -9,7 +9,6 @@ export type ShortcutId =
 	| "steer"
 	| "deliverSteer"
 	| "dequeue"
-	| "dictate"
 	| "switcher"
 	| "newSession"
 	| "sessionSearch"
@@ -182,7 +181,6 @@ export const SHORTCUTS: readonly Shortcut[] = [
 		keys: [{ chord: { key: "Enter", mod: true }, scope: "composer" }],
 	},
 	{ id: "dequeue", category: "sessions", label: "Move the last queued message back into the empty composer", keys: [{ chord: { key: "ArrowUp" }, scope: "composer" }] },
-	{ id: "dictate", category: "sessions", label: "Dictate a prompt, or stop dictating", keys: [{ chord: { key: "m", alt: true }, scope: "composer" }] },
 	{ id: "attachFiles", category: "sessions", label: "Attach files to the prompt", keys: [{ chord: { key: "/", mod: true }, scope: "composer" }] },
 	{ id: "switcher", category: "general", label: "Open the command menu", keys: [{ chord: { key: "k", mod: true }, scope: "anywhere" }] },
 	{ id: "getStarted", category: "general", label: "Open Get started, the step-by-step setup", command: "Get started", keys: [] },

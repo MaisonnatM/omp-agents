@@ -148,8 +148,6 @@ export interface FallbackChainsModule {
 export interface ModelResolverModule {
 	/** The listed model that omp runs for `provider/id`, following retired variant ids such as `grok-4.7-high` and dotted revision spellings. */
 	resolveProviderModelReference<M extends { provider: string; id: string }>(provider: string, modelId: string, models: readonly M[]): M | undefined;
-	/** `role`'s model and its retry fallbacks among `pool`, in the order omp tries them. */
-	resolveRoleChain<M extends OmpModel>(role: string, settings: OmpSettingsInstance, pool: M[]): { model: M }[];
 	resolveAgentModelSelection(options: { settingsOverride?: string | string[]; agentModel?: string[]; settings: OmpSettingsInstance; activeModelPattern?: string }): { patterns: string[]; role: string | undefined };
 	resolveModelOverride(patterns: string[], registry: { getAvailable(): OmpModel[] }, settings: OmpSettingsInstance): { model?: OmpModel; thinkingLevel?: string; warning?: string };
 }

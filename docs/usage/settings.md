@@ -87,8 +87,6 @@
   When an environment variable sets a value, the row names the variable, which overrides what you save.
   The settings **Models**, **Agents**, and **Storage** edit show as lines linking to those sections instead of a second editor.
   Settings omp gives no control to are counted under the tabs, with a link that opens `config.yml` in **Files**.
-  One of them gets a row here anyway: **Speech-to-Text Language**, in **Interaction › Speech**, picks the language you dictate in, such as French.
-  Whisper and cloud models transcribe in that language; Parakeet, omp's default local model, recognizes the language on its own.
   If `config.yml` changed on disk since the page read it, the save is refused and the page reloads the setting.
   Each change shows at once and saves in the background; a refused change goes back to the saved value and says why.
   Running sessions pick up a change, except on the few rows marked as applying to sessions started after it, such as **Start in Plan Mode**.

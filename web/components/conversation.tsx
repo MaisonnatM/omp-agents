@@ -32,7 +32,6 @@ import { ContextRing, ContextRingMenu } from "./context-ring";
 import { ConversationHeader } from "./conversation-header";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { ATTACH_ACCEPT, AttachButton, usePromptAttachments } from "./prompt-attachments";
-import { DictationButton, DictationRow, useDictation } from "./composer-dictation";
 import type { ModelMenuOpen } from "./model-picker";
 import { ModelSlot } from "./model-slot";
 import { ScheduleButton, ScheduledMessages, scheduleBlocked, useScheduleSend } from "./scheduled";
@@ -138,11 +137,10 @@ function LiveConversation({
 	const switchable = subject.kind === "session" ? subject.switchable : null;
 	const thinking = shown?.thinkingLevel ?? null;
 	const instanceId = view.instanceId;
-	// A paired machine's session takes prompts, answers, and stops through this computer; what starts or schedules here, forks, threads, moves, dictation, and scheduled sends, stays this computer's own.
+	// A paired machine's session takes prompts, answers, and stops through this computer; what starts or schedules here, forks, threads, moves, and scheduled sends, stays this computer's own.
 	const here = splitRemoteId(instanceId) === null;
 	const { request } = useDashboardActions();
 	const { connected } = useDashboardStatus();
-	const dictation = useDictation({ composer: writable && shown && here ? { draftKey: liveDraftKey(view), cwd: shown.cwd } : null, text: draft, editorRef, send, connected });
 	const scheduleSend = useScheduleSend();
 	const editPrompt = useCallback((entryId: string, text: string) => request({ t: "edit-prompt", instanceId, entryId, text }), [instanceId, request]);
 	const completion = useCompletion({
@@ -212,7 +210,7 @@ function LiveConversation({
 	};
 
 	const directCommand = blockedShortcut(draft, shell);
-	const steerable = writable && !dictation.locked && (draft.trim() !== "" || attachments.files.length > 0 || pinned.length > 0) && !directCommand;
+	const steerable = writable && (draft.trim() !== "" || attachments.files.length > 0 || pinned.length > 0) && !directCommand;
 	const steerDraft = (): void => submit(draft.trim(), "steer");
 	const sessionId = session ? (shown?.sessionId ?? null) : null;
 	/** The session whose scheduled sends this pane shows and adds to, none on a paired machine. */
@@ -256,7 +254,6 @@ function LiveConversation({
 	const movable = switchable?.status === "idle";
 
 	const onComposerKey = useShortcuts({
-		dictate: dictation.toggle,
 		attachFiles: () => {
 			if (!writable || !pickFiles.current) return false;
 			pickFiles.current();
@@ -315,7 +312,6 @@ function LiveConversation({
 	});
 	const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
 		if (completion.onMenuKeyDown(event)) return;
-		dictation.onKeyDown(event);
 		onComposerKey(event);
 		if (!event.defaultPrevented) suggestions.onKeyDown(event);
 		if (!event.defaultPrevented && event.key === "Escape") {
@@ -427,12 +423,10 @@ function LiveConversation({
 									<ScheduleButton trigger="clock" draft={draft} files={attachments.files.length} disabled={!connected} pending={schedule.pending} onSchedule={schedule.run} open={scheduleOpen} onOpenChange={setScheduleOpen} />
 								)}
 								{writable && <AttachButton onClick={() => openFilePicker()} />}
-								<DictationButton dictation={dictation} />
 							</>
 						)}
 						placeholder={placeholderOf(subject, placeholder)}
 						disabled={!writable}
-						locked={dictation.locked}
 						status={working ? "streaming" : "idle"}
 						onStop={session ? interrupt : undefined}
 						stopping={stop.pending}
@@ -440,7 +434,6 @@ function LiveConversation({
 						sendLabel={working && subject.followUps ? "Queue a follow-up" : `${working ? "Steer" : "Send to"} ${agent ? "subagent" : "session"}`}
 						beforeEditor={
 							<>
-								<DictationRow dictation={dictation} />
 								<ScheduledMessages sessionId={scheduledId} onEdit={restoreDraft} />
 								<QueuedMessages
 									entries={queued}
