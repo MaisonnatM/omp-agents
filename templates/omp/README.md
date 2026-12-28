@@ -101,8 +101,9 @@ Files, in `agent/`:
   A five-minute cache write costs 1.25 times the input price and an hour-long one twice that, and a conversation tail is read again within seconds, so this cuts the write bill without losing the warm head after a pause.
   It also stops cache warming while the session is idle.
   Set `OMP_CACHE_TAIL_TTL=1h` to turn it off.
+- `extensions/image-wait.ts`: a `read` of an image not made yet waits up to 20 seconds while a command runs.
 - `extensions/agent-pace.ts`: ends every tool-results message sent to Claude with the seconds since the prompt and Anthropic's nudge to request every independent tool call in one response.
-  Opus made one tool call in 82% of its tool turns, and Anthropic's prompting guides for Fable 5.1 and Opus 5.5 name this nudge and an elapsed-time line as the fixes.
+  Anthropic's prompting guides for Fable 5.1 and Opus 5.5 name both as fixes for one-call turns.
   Each message keeps the text it first got, so the cached conversation prefix does not change.
   Set `OMP_AGENT_PACE=0` to turn it off.
 - `extensions/recheck.ts`: when a reply leaves changed code without a passing check, it relaunches the agent with that check, up to three times.
