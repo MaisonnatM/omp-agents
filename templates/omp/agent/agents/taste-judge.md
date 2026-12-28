@@ -1,6 +1,6 @@
 ---
 name: taste-judge
-description: Says pass or fail on how a UI change looks, by the project's own design guide and its accepted and rejected examples, before the user sees it. The design-workflow skill spawns it; design-critic looks for bugs instead.
+description: Says pass or fail on how a UI change looks, by the project's own design guide and its accepted and rejected examples, before the user sees it. Before you spawn it, open a reference's image with `read`; its assignment then holds three lines that start with `Reference:` (the address and that image's file name), `Borrow:` (the structure you take), and `Adapt:` (what you change to fit the project). It runs on its own model, so pass no `model`. The design-workflow skill spawns it; design-critic looks for bugs instead.
 model: "@default"
 tools: read, glob, bash
 blocking: true

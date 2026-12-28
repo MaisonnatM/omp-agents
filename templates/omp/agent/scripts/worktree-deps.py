@@ -88,27 +88,29 @@ def node_install(project: Path, lockfile: str, reconcile: bool) -> None:
 def add(repo: str, branch: str, path: str, base: str) -> None:
     main_checkout = Path(repo).expanduser()
     run(["git", "-c", "core.hooksPath=/dev/null", "worktree", "add", "-b", branch, path, base], main_checkout)
-    link_rules(main_checkout, Path(path).expanduser())
+    # The rules, so rule:// names resolve, and the design guide with its example images.
+    for folder in (".omp/rules", ".omp/design"):
+        link_untracked(main_checkout, Path(path).expanduser(), folder)
 
 
-def link_rules(main_checkout: Path, worktree: Path) -> None:
-    """Symlink the main checkout's untracked .omp/rules into the worktree, so its rule:// names resolve there."""
-    rules = main_checkout / ".omp" / "rules"
-    target = worktree / ".omp" / "rules"
-    if not rules.is_dir() or target.exists() or target.is_symlink():
+def link_untracked(main_checkout: Path, worktree: Path, folder: str) -> None:
+    """Symlink FOLDER of the main checkout, when git tracks none of it, into the worktree, so its files open there too."""
+    source = main_checkout / folder
+    target = worktree / folder
+    if not source.is_dir() or target.exists() or target.is_symlink():
         return
-    if git(main_checkout, "ls-files", ".omp/rules"):
+    if git(main_checkout, "ls-files", folder):
         return
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.symlink_to(rules.resolve())
-    if git(worktree, "status", "--porcelain", "--", ".omp/rules"):
+    target.symlink_to(source.resolve())
+    if git(worktree, "status", "--porcelain", "--", folder):
         exclude = Path(git(worktree, "rev-parse", "--git-path", "info/exclude"))
         if not exclude.is_absolute():
             exclude = worktree / exclude
         exclude.parent.mkdir(parents=True, exist_ok=True)
         with exclude.open("a") as f:
-            f.write("/.omp/rules\n")
-    log(f"linked {rules} into {worktree}")
+            f.write(f"/{folder}\n")
+    log(f"linked {source} into {worktree}")
 
 
 def main() -> None:
