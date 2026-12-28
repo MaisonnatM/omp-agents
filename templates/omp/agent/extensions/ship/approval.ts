@@ -30,11 +30,13 @@ interface Answered {
 }
 
 const MERGE = /(?<![\p{L}\p{N}])(?:merg(?:e|ing)|fusion(?:n\p{L}*)?)(?![\p{L}\p{N}])/iu;
+/** Putting a pull request live, which a question may ask apart from its merge; a refusal there takes the yes to the merge back. */
+const LIVE = /(?<![\p{L}\p{N}])(?:live|en ligne|ready|prête?)(?![\p{L}\p{N}])/iu;
 /** A merge of something else than the pull request, such as a conflict to settle or `main` brought into its branch. */
 const OTHER_MERGE = /(?<![\p{L}\p{N}])(?:conflicts?|conflits?|into|main|master|rebase\p{L}*)(?![\p{L}\p{N}])/iu;
 const YES = /^(?:oui|yes|ok|go|feu vert|merge|fusionne[rz]?|approved?|approuvé|je valide)(?![\p{L}\p{N}])/iu;
 /** Words that make a yes wait for something, change it, or take it back; such an answer leaves the question to be asked. */
-const CONDITION = /(?<![\p{L}\p{N}])(?:no|not|non|pas|don['’]t|never|jamais|wait|attend\p{L}*|after|après|before|avant|unless|sauf|once|later|tard|if|si|when|quand|until|but|mais|then|puis|first|d['’]abord|chang\p{L}*|retouch\p{L}*|corrig\p{L}*|draft|brouillon)(?![\p{L}\p{N}])/iu;
+const CONDITION = /(?<![\p{L}\p{N}])(?:no|not|non|pas|don['’]t|never|jamais|wait|attend\p{L}*|after|après|before|avant|unless|sauf|once|later|tard|if|si|when|quand|until|but|mais|then|puis|first|d['’]abord|chang\p{L}*|retouch\p{L}*|corrig\p{L}*|draft|brouillon|sans|without)(?![\p{L}\p{N}])/iu;
 
 /** The pull requests `text` names: `repo` is `owner/name` or `name`, the word before the number, or absent for a bare `#12`. */
 function named(text: string): { repo?: string; number: number }[] {
@@ -108,13 +110,14 @@ export function mergeApproved(pr: PrName, entries: readonly AnswerEntry[], pilot
 	const answers = [...answeredIn(entries), ...(pilot ? answeredIn(pilot.entries, pilot.session) : [])].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 	let approved = false;
 	for (const { question, form, answer, remark, own } of answers) {
-		if ((!MERGE.test(question) && !MERGE.test(answer)) || OTHER_MERGE.test(question)) continue;
+		const merge = (MERGE.test(question) || MERGE.test(answer)) && !OTHER_MERGE.test(question);
+		if (!merge && !LIVE.test(question)) continue;
 		const inQuestion = namesPr(question, pr, own);
 		const names = inQuestion === "none" ? namesPr(form, pr, own) : inQuestion;
 		if (names === "no" || names === "none") continue;
 		const plain = answer.trim().replace(/\s*\((?:recommended|recommandé)\)$/i, "");
 		if (remark || !YES.test(plain) || CONDITION.test(plain)) approved = false;
-		else if (names === "only") approved = true;
+		else if (merge && names === "only") approved = true;
 	}
 	return approved;
 }

@@ -40,7 +40,7 @@ test("a plain yes to a merge question covers the pull request it names, by numbe
 	for (const [question, answer, intro] of [
 		["Fusionner demain #79 ?", "FEU VERT"],
 		["Merge #79?", "Yes, merge (Recommended)"],
-		["Fusionner les notes (PR #79) ?", "Oui, fusionne, sans mettre en ligne (Recommandé)"],
+		["Fusionner les notes (PR #79) ?", "Oui, fusionne (Recommandé)"],
 		["Your call", "Merge", "Ready: <a href=\"https://github.com/MaisonnatM/demain/pull/79\">#79</a>."],
 	]) expect(mergeApproved(PR, asked(question!, answer!, { intro })), question).toBe(true);
 });
@@ -54,6 +54,8 @@ test("no other pull request, condition, refusal, or question counts as that yes"
 		["Merge it?", "Yes"],
 		["Merge #79?", "No"],
 		["Merge #79?", "Yes, after the tests pass"],
+		["Fusionner demain #79 ?", "Oui, sans mise en ligne"],
+		["Merge #79?", "Yes, without putting it live"],
 		["Fusionner #79 ?", "Fusionner puis corriger"],
 		["Merge main into #79?", "Yes"],
 		["Is the wording of #79 right?", "Yes"],
@@ -110,6 +112,14 @@ test("a yes is read from the file of the Pilot whose project gave the session a 
 test("the last answer about the pull request decides", () => {
 	expect(mergeApproved(PR, [...asked("Merge #79?", "Yes"), ...asked("Merge #79 with the new title?", "No")])).toBe(false);
 	expect(mergeApproved(PR, [...asked("Merge #79?", "No"), ...asked("Merge #79 with the new title?", "Yes")])).toBe(true);
+});
+
+test("a later refusal to put the pull request live takes the yes to its merge back, and one about another does not", () => {
+	const yes = asked("Merge #79?", "Yes");
+	expect(mergeApproved(PR, [...yes, ...asked("D'accord pour mettre la PR #79 en ligne ?", "Non")])).toBe(false);
+	expect(mergeApproved(PR, [...yes, ...asked("Put PR #80 live?", "No")])).toBe(true);
+	expect(mergeApproved(PR, [...yes, ...asked("Put PR #79 live?", "Yes")])).toBe(true);
+	expect(mergeApproved(PR, asked("Put PR #79 live?", "Yes"))).toBe(false);
 });
 
 test("a message claiming the user's yes proves nothing, even one worded as the dashboard's delivery", () => {
