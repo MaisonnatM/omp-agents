@@ -1,13 +1,33 @@
-/** Works out who a project's Pilot waits on, from its plan and the live sessions, for the plan's progress line. */
-import { planProgress, type Project, stepSessionsRunning } from "../../../src/shared/projects";
+/** Works out who a project's Pilot waits on, and which steps wait on your answer, from its plan and the live sessions, for the plan's progress line. */
+import { planProgress, type Project, type ProjectStep, stepSessionsRunning } from "../../../src/shared/projects";
 import { awaitsCi, type RosterHost, stopOf } from "../../../src/shared/sessions";
 
 /** What a Pilot waits for when nothing the page holds names who must act: the only thing that wakes it on its own. */
 const NEXT_STEP = "Waits for the next step done";
 
+const asksYou = (host: RosterHost): boolean => {
+	const stop = stopOf(host);
+	return stop !== null && stop.kind !== "turn-ended";
+};
+
+/** A step whose session waits on your answer, and that session. */
+export interface AskingStep {
+	step: ProjectStep;
+	host: RosterHost;
+}
+
+/** The steps of `project` left to do whose session waits on your answer, one per session: the first it works on, a sub-step before the step that holds it. */
+export function askingSteps(project: Project, hosts: readonly RosterHost[]): AskingStep[] {
+	return hosts.filter(asksYou).flatMap(host => {
+		const claimed = project.steps.filter(step => !step.done && step.sessionId === host.sessionId);
+		const step = claimed.find(each => !claimed.some(other => other.parentId === each.id));
+		return step ? [{ step, host }] : [];
+	});
+}
+
 /**
  * Who the Pilot of `project` waits on, as the plan's progress line says it: you, GitHub, or nothing left to start.
- * `null` while the project has no Pilot, or its Pilot is at work itself.
+ * `null` while the project has no Pilot, its Pilot is at work itself, or {@link askingSteps} already says that a step waits on you.
  */
 export function pilotWait(project: Project, hosts: readonly RosterHost[]): string | null {
 	const { pilot } = project;
@@ -22,7 +42,7 @@ export function pilotWait(project: Project, hosts: readonly RosterHost[]): strin
 	const running = stepSessionsRunning(project, new Set(hosts.map(each => each.sessionId)));
 	const steps = hosts.filter(each => running.has(each.sessionId));
 	const stops = steps.map(stopOf);
-	if (stops.some(stop => stop !== null && stop.kind !== "turn-ended")) return "Waits on your answer to a step session";
+	if (steps.some(asksYou)) return null;
 	const { done, total } = planProgress(project.steps);
 	if (done === total) return "Nothing left to start";
 	if (steps.some((step, i) => stops[i] === null && !awaitsCi(step))) return NEXT_STEP;

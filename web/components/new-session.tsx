@@ -111,7 +111,7 @@ export function NewSessionDialog({ target, defaultWorkspace, workspaces, failed,
 	const { send, start, openNewSession, closeNewSession } = useDashboardActions();
 	const scheduleSend = useScheduleSend();
 	const cwd = target.cwd ?? defaultWorkspace;
-	const { projectId, stepIds } = target;
+	const { projectId } = target;
 	return (
 		<NewSession
 			cwd={cwd}
@@ -125,12 +125,12 @@ export function NewSessionDialog({ target, defaultWorkspace, workspaces, failed,
 			machine={target.machine}
 			// The start carries the text, which a failure puts back in the draft as the dialog opens again.
 			onStart={(op, on) => {
-				start({ kind: "new", cwd: on?.cwd ?? cwd, machine: on?.machine ?? null, ...op, projectId, stepIds });
+				start({ kind: "new", cwd: on?.cwd ?? cwd, machine: on?.machine ?? null, ...op, projectId, stepIds: [] });
 				clearDraft(NEW_DRAFT_KEY);
 				closeNewSession();
 			}}
 			onSchedule={async (op, when) => {
-				await scheduleSend({ kind: "start", request: newSessionRequest(cwd, op.prompt, { ...op, projectId, stepIds }) }, when);
+				await scheduleSend({ kind: "start", request: newSessionRequest(cwd, op.prompt, { ...op, projectId }) }, when);
 				clearDraft(NEW_DRAFT_KEY);
 				closeNewSession();
 			}}

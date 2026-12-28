@@ -47,7 +47,6 @@ Alt is Option on macOS.
 | / | Projects table, outside text fields | Focus the project search |
 | ↓ / ↑ or J / K | An open project's plan, outside text fields | Focus the next or previous step |
 | X | An open project's plan, outside text fields | Tick or untick the focused step, else mark **Up next** done |
-| Cmd+Enter | An open project's plan | Start a session on the focused step, else on **Up next**, or on the picked steps in Select mode |
 | Esc | An open project, outside text fields | Back to the projects table |
 | J / K | Routines page, outside text fields | Open the next or previous routine |
 | Cmd+Enter | Routines page with a routine open | Run it now |
