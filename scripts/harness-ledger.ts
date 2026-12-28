@@ -115,7 +115,7 @@ export function parseUpdate(value: unknown): LedgerUpdate {
 
 /**
  * `ledger` with `update` added: a failure with a new `id` gets a record, one already recorded gets a sighting unless its
- * session is already listed, and each fix joins its failure's fixes unless its commit is listed. Throws on a fix whose
+ * session is already listed on that day, and each fix joins its failure's fixes unless its commit is listed. Throws on a fix whose
  * failure is in neither.
  */
 export function applyUpdate(ledger: Ledger, update: LedgerUpdate): Ledger {
@@ -127,7 +127,7 @@ export function applyUpdate(ledger: Ledger, update: LedgerUpdate): Ledger {
 			const failure: LedgerFailure = { id, date, session, layer, what, fixes: [], sightings: [] };
 			failures.push(failure);
 			byId.set(id, failure);
-		} else if (known.session !== session && !known.sightings.some(sighting => sighting.session === session)) {
+		} else if (![known, ...known.sightings].some(sighting => sighting.session === session && sighting.date === date)) {
 			known.sightings.push({ date, session });
 			known.sightings.sort((a, b) => a.date.localeCompare(b.date));
 		}

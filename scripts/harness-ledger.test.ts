@@ -62,6 +62,13 @@ test("a session seen twice and a fix recorded twice count once", () => {
 	expect(ledger.failures).toEqual([{ ...seen("a", "2026-12-14", "s1"), fixes: [{ commit: "aaa1", date: "2026-12-15" }], sightings: [{ date: "2026-12-16", session: "s2" }] }]);
 });
 
+test("a failure back on a later day in a session already listed counts as seen again, once a day", () => {
+	const update: LedgerUpdate = { failures: [seen("a", "2026-12-14", "s1"), seen("a", "2026-12-14", "s1"), seen("a", "2026-12-16", "s1"), seen("a", "2026-12-16", "s1")], fixes: [{ id: "a", commit: "aaa1", date: "2026-12-15" }] };
+	const ledger = applyUpdate(empty, update);
+	expect(ledger.failures[0]?.sightings).toEqual([{ date: "2026-12-16", session: "s1" }]);
+	expect(report(ledger, "2026-12-16").report.run.recurred).toBe(1);
+});
+
 test("an update with an unknown layer, a bad date, or a fix for an unrecorded failure is refused", () => {
 	expect(() => parseUpdate({ failures: [{ ...seen("a", "2026-12-14", "s1"), layer: "agent" }] })).toThrow("not one of contract, context");
 	expect(() => parseUpdate({ fixes: [{ id: "a", commit: "aaa1", date: "Dec 15" }] })).toThrow("date (YYYY-MM-DD)");
