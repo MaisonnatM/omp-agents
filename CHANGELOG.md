@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-28
+- Settings › Extensions now says what reloading a running session picks up after a change: skills, commands, and agents. MCP servers still need a new session. Before, it named a command that does not exist.
+
 ## 2026-12-27
 - A morning brief can now sum up your repositories in one short page: the decisions that wait on you, what changed since the last brief, and the risk of the day.
 - A brief that breaks its format, recommends an answer, or states something without a source goes back to the agent before you see it.
