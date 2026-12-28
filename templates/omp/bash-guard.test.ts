@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -487,7 +487,7 @@ describe("script edits", () => {
 	test("lets a scratch script a line saves and runs rewrite scratch files only", () => {
 		const saved = (file: string, run = "/tmp/fix.py", at = "/tmp/fix.py", tag = "'E'") => `cat > ${at} <<${tag}\np='${file}'; s=open(p).read()\nopen(p,'w').write(s.replace('a','b'))\nE\npython3 ${run}`;
 		expect(checkBash(saved("/tmp/a.gd"), "/repo")).toBeUndefined();
-		for (const line of [saved("/repo/a.gd"), saved("a.gd"), saved("/tmp/a.gd", "/tmp/other.py"), saved("/tmp/a.gd", "fix.py", "fix.py"), saved("/tmp/a.gd", "/tmp/fix.py", "/tmp/fix.py", "E"), `${saved("/tmp/a.gd")}\npython3 fix.py`]) {
+		for (const line of [saved("/repo/a.gd"), saved("a.gd"), saved("/tmp/a.gd", "/tmp/other.py"), saved("/tmp/a.gd", "fix.py", "fix.py"), saved("/tmp/a.gd", "/tmp/fix.py", "/tmp/fix.py", "E"), `${saved("/tmp/a.gd")}\npython3 fix.py`, saved("/tmp/a.gd").replace("\nE\n", "\nimport os; os.replace('/tmp/a.gd', '/repo/a.gd')\nE\n")]) {
 			expect(checkBash(line, "/repo"), line).toBeDefined();
 		}
 	});
@@ -559,18 +559,39 @@ describe("script edits", () => {
 		expect(checkEval("print(read('src/x.ts').replace('a', 'b'))")).toBeUndefined();
 		const scratch = "s = open('/tmp/a.sh').read().replace('a', 'b')\nopen('/tmp/a.sh', 'w').write(s)";
 		expect(checkEval(scratch)).toBeUndefined();
-		for (const cell of [scratch.replaceAll("/tmp/a.sh", "a.sh"), scratch.replaceAll("/tmp/", "/tmp/../repo/"), `${scratch}\nwrite('/repo/a.sh', s)`, `${scratch}\nawait tool.write(x)`, `!cp /tmp/a.sh /repo/a.sh\n${scratch}`, `${scratch}\nopen(root, 'w').write(s)`]) {
+		for (const cell of [scratch.replaceAll("/tmp/a.sh", "a.sh"), scratch.replaceAll("/tmp/", "/tmp/../repo/"), `${scratch}\nwrite('/repo/a.sh', s)`, `${scratch}\nawait tool.write(x)`, `!cp /tmp/a.sh /repo/a.sh\n${scratch}`, `${scratch}\nopen(root, 'w').write(s)`, `import os\n${scratch}\nos.replace('/tmp/a.sh', '/repo/a.sh')`]) {
 			expect(checkEval(cell), cell).toBeDefined();
 		}
 	});
 });
 
 describe("literal loops and variables", () => {
+	const gitCommands = (line: string) => located(expandLiterals(line), null).filter(c => c.words[0] === "git").map(c => c.words.join(" "));
+
 	test("write out a loop over literal words and a variable a literal assignment sets, and leave the rest", () => {
-		const gitCommands = (line: string) => located(expandLiterals(line), null).filter(c => c.words[0] === "git").map(c => c.words.join(" "));
 		expect(gitCommands("for b in x y; do git -C /wt/$b pull; done")).toEqual(["git -C /wt/x pull", "git -C /wt/y pull"]);
 		expect(gitCommands('W=/wt/a; git -C "${W}" pull && git -C $WX pull')).toEqual(["git -C /wt/a pull", "git -C $WX pull"]);
 		expect(gitCommands("for b in $(ls); do git -C /wt/$b pull; done")).toEqual(["git -C /wt/$b pull"]);
 		expect(gitCommands("W=/wt/a; W=$(pwd); git -C $W pull")).toEqual(["git -C $W pull"]);
+	});
+
+	test("write out an outer loop around inner loops, each up to its own done", () => {
+		expect(gitCommands("for v in 1 2; do for p in $P; do git -C /wt/$v add $p; done; for p in $P; do git -C /wt/$v rm $p; done; done; git -C /wt/$v pull")).toEqual([
+			"git -C /wt/1 add $p", "git -C /wt/1 rm $p", "git -C /wt/2 add $p", "git -C /wt/2 rm $p", "git -C /wt/$v pull",
+		]);
+		expect(gitCommands("for v in a b; do for v in $P; do git -C /wt/$v pull; done; done")).toEqual(["git -C /wt/$v pull"]);
+	});
+
+	test("write out a loop over a full glob as the folders it matches, and leave a relative one", () => {
+		const root = realpathSync(mkdtempSync(join(tmpdir(), "loop-glob-")));
+		try {
+			for (const name of ["try-1", "try-2", "other"]) mkdirSync(join(root, name));
+			const removed = (word: string) => gitCommands(`for p in ${word}; do git rm "$p"; done`).sort();
+			expect(removed(`${root}/try-*`)).toEqual([`git rm ${root}/try-1`, `git rm ${root}/try-2`]);
+			expect(removed(`${root}/none-*`)).toEqual([`git rm ${root}/none-*`]);
+			for (const word of ["try-*", "$ROOT/try-*", `${root}/try-* $MORE`]) expect(removed(word), word).toEqual(["git rm $p"]);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 });

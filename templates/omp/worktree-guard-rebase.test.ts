@@ -62,6 +62,28 @@ function session() {
 	};
 }
 
+test("a relative read of an ignored file passes only while the worktree has no copy of it", async () => {
+	const dir = join(root, "ignored");
+	const worktree = `${dir}-mine`;
+	mkdirSync(join(dir, "sub"), { recursive: true });
+	for (const args of [["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "start"], ["worktree", "add", "-q", "-b", "mine", worktree]]) execFileSync("git", ["-C", dir, ...args], { stdio: "pipe", env });
+	writeFileSync(join(dir, ".git/info/exclude"), "*.png\n");
+	mkdirSync(join(worktree, "sub"));
+	for (const file of [join(dir, "sub/only-main.png"), join(dir, "sub/both.png"), join(worktree, "sub/both.png")]) writeFileSync(file, "");
+	const hooks: Record<string, Handler> = {};
+	worktreeGuard({ on: (name: string, handler: Handler) => { hooks[name] = handler; } });
+	const refused = async (toolName: string, path: string, cwd = dir) => {
+		const ctx = { cwd, hasUI: false, sessionManager: { getSessionId: () => "ignored" }, agent: { kind: "main" }, getAsyncJobSnapshot: () => ({ running: [], recent: [] }) };
+		return ((await hooks.tool_call!({ toolCallId: "ignored", toolName, input: { path } }, ctx)) as { reason?: string } | undefined)?.reason?.includes(`works in the worktree ${worktree}`) ?? null;
+	};
+	expect(await refused("write", join(worktree, "file.txt"))).toBeNull();
+	expect(await refused("read", "sub/only-main.png")).toBeNull();
+	expect(await refused("read", "only-main.png:1-5", join(dir, "sub"))).toBeNull();
+	expect(await refused("read", "sub/both.png")).toBe(true);
+	expect(await refused("read", "both.png", join(dir, "sub"))).toBe(true);
+	expect(await refused("write", "sub/only-main.png")).toBe(true);
+});
+
 describe("a session's own rebase", () => {
 	test("passes when a quick command ended in the middle of it", async () => {
 		const s = session();

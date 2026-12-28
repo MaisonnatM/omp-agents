@@ -3,6 +3,7 @@
 //   A file git ignores, such as `.env`, is in no worktree, so its edit goes ahead there once the user approves it.
 // - Once this process has changed a linked worktree, a `read`, `edit`, or `write` of a relative path that lands in that
 //   repository's main checkout is blocked: the session sits on main, so the short path opened main's copy, not the worktree's.
+//   A read of a file git ignores that the worktree lacks passes, since the main checkout's copy is the only one.
 // - A checkout belongs to the omp process that last changed it, a session and its in-process subagents. While that process
 //   lives and the checkout holds uncommitted changes to tracked files, another process's edits, writes, and git or
 //   `gh pr checkout` commands that change the checkout are blocked, and that process works in a worktree of its own.
@@ -13,7 +14,7 @@
 // Reads, files outside git, internal URLs such as `local://`, and the clones omp makes for isolated subagents pass.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { BashToolResultEvent, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { expandLiterals, located, positionals, within } from "./shell/commands";
 import { startedAt } from "./shell/winproc";
@@ -320,23 +321,27 @@ function changes(line: string, cwd: string | null): Change[] {
 /** The row of an edit payload that opens a file, its path as written or as a JSON string; a file's own row that reads like one is escaped with a leading `\`. */
 const OPEN_ROW = /^@{2}:open[ \t]+(?:"(.+)"|(.+?))[ \t\r]*$/gm;
 
-/** The files an `edit` or `write` call touches: its `path`, and each file header of an edit payload, an `@@:open path` row or `[path#TAG]`. */
+/**
+ * The files an `edit` or `write` call touches: each file an edit payload's `@@:open path` rows open, else its `[path#TAG]` headers, else the call's `path`.
+ * omp fills `path` from any payload row in square brackets, so an edit that adds the line `[debug]` arrives with the path `debug`, which counts only when no header names a file.
+ */
 function targets(input: Record<string, unknown>): string[] {
-	const paths = typeof input.path === "string" ? [input.path] : [];
-	if (typeof input.input === "string") {
-		for (const [, quoted, bare] of input.input.matchAll(OPEN_ROW)) paths.push(quoted?.replace(/\\(.)/g, "$1") ?? bare!);
-		for (const match of input.input.matchAll(/^\[(.+)#[0-9A-Fa-f]{4}\]$/gm)) if (match[1]) paths.push(match[1]);
-	}
+	const payload = typeof input.input === "string" ? input.input : "";
+	let paths = [...payload.matchAll(OPEN_ROW)].map(([, quoted, bare]) => quoted?.replace(/\\(.)/g, "$1") ?? bare!);
+	if (paths.length === 0) paths = [...payload.matchAll(/^\[(.+)#[0-9A-Fa-f]{4}\]$/gm)].map(match => match[1]!);
+	if (paths.length === 0 && typeof input.path === "string") paths = [input.path];
 	return paths.filter(path => !path.includes("://"));
 }
 
-/** The block reason for a relative `path` that resolves into the main checkout `c` while this process works in a linked worktree of the same repository, else `undefined`. */
-function wrongTree(path: string, c: Checkout, tool: string): string | undefined {
+/** The block reason for a relative `path` that resolves from `cwd` into the main checkout `c` while this process works in a linked worktree of the same repository, else `undefined`; a read of an ignored file the worktree lacks can mean no other copy. */
+function wrongTree(path: string, c: Checkout, tool: string, cwd: string): string | undefined {
 	if (!c.main || isAbsolute(path) || path.startsWith("~")) return undefined;
 	// A linked worktree's git dir is `<main git dir>/worktrees/<name>`, and its `gitdir` file names `<worktree>/.git`.
 	const worktree = [...family().expected.keys()].find(gitDir => dirname(dirname(gitDir)) === c.gitDir && existsSync(join(gitDir, "gitdir")));
 	if (!worktree) return undefined;
 	const top = dirname(native(readFileSync(join(worktree, "gitdir"), "utf8").trim()));
+	const file = resolve(cwd, path);
+	if (tool === "read" && !existsSync(join(top, relative(c.top, file))) && git(c.top, ["check-ignore", "--", file]) !== "") return undefined;
 	return [
 		`This ${tool} of the relative path ${path} opens ${c.top}, the main checkout, but this session works in the worktree ${top}.`,
 		`The main checkout's copy is not your branch's. Retry with the absolute path ${join(top, path)}, or an absolute path into the main checkout when you mean it.`,
@@ -360,7 +365,7 @@ export default function worktreeGuard(pi: ExtensionAPI) {
 			for (const path of event.toolName === "read" ? targets({ path: input.path }) : targets(input)) {
 				const file = resolve(ctx.cwd, path.replace(/^~(?=\/)/, process.env.HOME ?? "~"));
 				const c = checkoutAt(file);
-				const misplaced = c && wrongTree(path.replace(RANGE, ""), c, event.toolName);
+				const misplaced = c && wrongTree(path.replace(RANGE, ""), c, event.toolName, ctx.cwd);
 				if (misplaced) return { block: true, reason: misplaced };
 				if (event.toolName === "read") continue;
 				// `git check-ignore` names an ignored path and stays silent for any other, including a tracked file an ignore rule matches.
