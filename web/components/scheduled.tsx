@@ -25,7 +25,7 @@ export const ScheduledSends = createContext<readonly ScheduledSend[]>([]);
 /** Adds a send that delivers `target` at `when`; resolves once the server saved it. */
 export function useScheduleSend(): (target: ScheduledTarget, when: ScheduleWhen) => Promise<void> {
 	const { request } = useDashboardActions();
-	return (target, when) => request({ t: "schedule", change: { op: "add", send: { id: crypto.randomUUID(), at: when.at, reset: when.reset, target } } });
+	return (target, when) => request({ t: "schedule", change: { op: "add", send: { id: crypto.randomUUID(), ...when, target } } });
 }
 
 function useScheduledChange(failureTitle: string) {
@@ -72,7 +72,7 @@ export function scheduleBlocked(draft: string, files: number): string | null {
 	return opensWithShortcut(draft) ? "A ! or $ command cannot wait for later" : null;
 }
 
-/** Send later: when a plan window resets, in an hour, tomorrow morning, or at a time picked by hand. It always holds its place in the action row, disabled with the reason while the draft cannot wait. */
+/** Send later: when a plan window resets, once the computer is calm and plugged in, in an hour, tomorrow morning, or at a time picked by hand. It always holds its place in the action row, disabled with the reason while the draft cannot wait. */
 export function ScheduleButton({ draft, files, disabled, pending, onSchedule, trigger, open: controlled, onOpenChange }: ScheduleButtonProps) {
 	const Icon = TRIGGERS[trigger];
 	const [inner, setInner] = useState(false);
@@ -86,6 +86,7 @@ export function ScheduleButton({ draft, files, disabled, pending, onSchedule, tr
 	const now = useMinute();
 	const choices: { label: string; when: ScheduleWhen }[] = [
 		...resetChoices(plans, now).map(when => ({ label: `When ${when.reset} resets`, when })),
+		{ label: "When calm and plugged in", when: { at: now, reset: null, calm: true } },
 		{ label: "In 1 hour", when: { at: now + HOUR, reset: null } },
 		{ label: "Tomorrow morning", when: { at: tomorrowMorning(now), reset: null } },
 	];
@@ -110,7 +111,7 @@ export function ScheduleButton({ draft, files, disabled, pending, onSchedule, tr
 					{choices.map(({ label, when }) => (
 						<MenuItem key={label} onClick={() => pick(when)} className="items-baseline">
 							<span className="min-w-0 flex-1 truncate">{label}</span>
-							<span className="shrink-0 text-xs text-muted-foreground tabular-nums">{whenWords(when.at, now)}</span>
+							{!when.calm && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{whenWords(when.at, now)}</span>}
 						</MenuItem>
 					))}
 				</MenuGroup>
@@ -151,8 +152,10 @@ export function ScheduleButton({ draft, files, disabled, pending, onSchedule, tr
  * `Anthropic 5h reset · Today at 14:32`, or the time alone for one picked by hand. A continue says so:
  * `Continues when Anthropic 5h resets · Today at 14:32`, or, when its provider named no reset, that it tries at a guessed time;
  * a retry says what it retries after: `Retries after a connection error to Anthropic · Today at 14:32`.
+ * One for a calm computer says what it waits for, since it has no time.
  */
 export function whenLabel(send: ScheduledSend, now: number): string {
+	if (send.calm) return "Waits until this computer is calm and plugged in";
 	const when = whenWords(send.at, now);
 	if (send.target.kind === "continue") {
 		if (send.target.cause === "transient") return `Retries after a connection error to ${send.target.provider} · ${when}`;

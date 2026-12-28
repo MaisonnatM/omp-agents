@@ -6,13 +6,13 @@ import { SessionResumes } from "./session-resumes";
 
 const question: UserRequest = { id: "q1", title: "Merge now?", deadline: null, kind: "confirm", message: "" };
 
-/** Past session `s-old`, titled "Old importer", which resumes as instance `i2`, two past sessions titled "Twin", and live session `s-me`, the caller `i1`; `sent` holds each message a session got, `requests` the questions every session waits on, `receiver` the status of the session reached, and `queue` what waits on the caller's turn. */
+/** Past session `s-old`, titled "Old importer", which resumes as instance `i2`, two past sessions titled "Twin", session `s-pc`, titled "Port", on the paired Gaming PC, and live session `s-me`, the caller `i1`; `sent` holds each message a session got, `requests` the questions every session waits on, `receiver` the status of the session reached, and `queue` what waits on the caller's turn. */
 function setup() {
 	const sent: string[] = [];
 	const requests: UserRequest[] = [];
 	const receiver: { status: HostStatus } = { status: "idle" };
 	const queue: MessageQueue = { steering: [], followUp: [] };
-	const live = { "s-me": "i1" } as Record<string, string>;
+	const live = { "s-me": "i1", "s-pc": "pc~i9" } as Record<string, string>;
 	const resumes = new SessionResumes({
 		reach: async sessionId => {
 			if (sessionId !== "s-old" && !live[sessionId]) throw new Error("Cannot resume the session: this session's file is not known.");
@@ -20,13 +20,14 @@ function setup() {
 			return {
 				instanceId: live[sessionId]!,
 				sessionId,
+				...(sessionId === "s-pc" && { machine: "Gaming PC" }),
 				row: () => fromPartial<LiveRow>({ requests, status: receiver.status }),
 				finished: () => false,
 				prompt: async (_agent, text, _images, delivery) => void sent.push(`${sessionId} (${delivery}): ${text}`),
 				promote: async (_agent, text) => sent.push(`${sessionId} (promoted): ${text}`) > 0,
 			};
 		},
-		past: () => [{ sessionId: "s-old", title: "Old importer" }, { sessionId: "s-a", title: "Twin" }, { sessionId: "s-b", title: "Twin" }, { sessionId: "s-c", title: null }],
+		past: () => [{ sessionId: "s-old", title: "Old importer" }, { sessionId: "s-a", title: "Twin" }, { sessionId: "s-b", title: "Twin" }, { sessionId: "s-c", title: null }, { sessionId: "s-pc", title: "Port" }],
 		queueOf: instanceId => (instanceId === "i1" ? queue : { steering: [], followUp: [] }),
 	});
 	const call = (session: string, prompt: string | null, interrupt?: boolean) =>
@@ -85,6 +86,12 @@ describe("the resume_session tool", () => {
 		expect(await call("old IMPORTER", null)).toBe("Session s-old runs in the dashboard; link it as [the session](#session/s-old).");
 		expect(call("Twin", "Hi")).rejects.toThrow('2 past sessions are titled "Twin"; pass the session\'s id instead.');
 		expect(sent).toEqual([]);
+	});
+
+	test("messages a paired computer's session by its title, and says which computer it runs on", async () => {
+		const { call, sent } = setup();
+		expect(await call("port", "Run the tests")).toBe("Session s-pc runs on Gaming PC and got your message; link it as [the session](#session/s-pc).");
+		expect(sent).toEqual(["s-pc (followUp): Run the tests"]);
 	});
 
 	test("refuses the caller's own session and an unknown one, sending nothing", async () => {

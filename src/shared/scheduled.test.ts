@@ -21,6 +21,11 @@ describe("applyScheduled update", () => {
 });
 
 describe("parseScheduledSpec", () => {
+	test("a send that waits for a calm computer keeps that, one saved before that existed goes at its time, and another value is refused", () => {
+		const spec = { id: "a", at: 10, reset: null, target: { kind: "message", sessionId: "s1", text: "go" } };
+		expect([parseScheduledSpec({ ...spec, calm: true }), parseScheduledSpec(spec), parseScheduledSpec({ ...spec, calm: "yes" })]).toEqual([{ ok: { ...spec, calm: true } }, { ok: spec }, null] as never);
+	});
+
 	test("a continue saved without a cause followed a usage limit; one with a transient cause keeps it, and an unknown cause is dropped", () => {
 		const continued = (cause?: unknown) => parseScheduledSpec({ id: "c", at: 10, reset: null, target: { kind: "continue", sessionId: "s1", provider: "Anthropic", reply: null, cause } });
 		expect([continued(), continued("transient"), continued("outage")]).toEqual([

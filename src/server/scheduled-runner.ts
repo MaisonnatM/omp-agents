@@ -25,6 +25,8 @@ export interface ScheduledRunnerDeps {
 	onChange(): void;
 	/** Why unattended work waits now, such as memory pressure or load; `null` when a due send may go. */
 	holdsUnattended(): string | null;
+	/** Whether the computer's load is low and it is plugged in, which a send for a calm computer waits for. */
+	isCalm(): Promise<boolean>;
 }
 
 export const STOPPED_WHILE_SENDING = "The dashboard stopped while it sent this. Check the session before you send it again.";
@@ -48,13 +50,19 @@ export class ScheduledRunner {
 		if (stranded.length > 0) this.#deps.onChange();
 	}
 
-	/** Sends every send whose time came, soonest first, while unattended work may start; the rest wait for a later tick. */
+	/** Sends every send whose time came, soonest first, while unattended work may start, and those for a calm computer only once it is; the rest wait for a later tick. */
 	async tick(): Promise<void> {
 		const { file, now } = this.#deps;
 		file.reload();
 		const at = now();
+		// Read at most once a tick, and only when a send waits for it.
+		let calm: boolean | null = null;
 		for (const send of file.value.filter(candidate => isDueSend(candidate, at))) {
 			if (this.#deps.holdsUnattended() !== null) return;
+			if (send.calm) {
+				calm ??= await this.#deps.isCalm();
+				if (!calm) continue;
+			}
 			await this.sendNow(send.id);
 		}
 	}

@@ -6,6 +6,8 @@ import { SessionStarts } from "./session-starts";
 /** A start tool called by session `i1`, whose user answers `reply` to the card; `asked` holds each card, `started` each start, and a prompt of "fail" does not start. */
 function setup(reply: (request: UserRequest) => UserAnswer, projects: Project[] = [], running: string[] = []) {
 	const asked: UserRequest[] = [];
+	const remote: { machineId: string; request: NewSessionRequest }[] = [];
+	const workspaces = [{ cwd: "C:\\code\\app", cwdDisplay: "~\\code\\app" }];
 	const started: NewSessionRequest[] = [];
 	const list: ProjectList = { projects };
 	const starts = new SessionStarts({
@@ -17,9 +19,20 @@ function setup(reply: (request: UserRequest) => UserAnswer, projects: Project[] 
 		},
 		projects: () => list,
 		running: () => new Set(running),
+		machines: {
+			list: () => [
+				{ id: "pc", name: "Gaming PC", state: { kind: "online" }, workspaces },
+				{ id: "studio", name: "Studio", state: { kind: "offline", lastSeenAt: null }, workspaces },
+			],
+			start: async (request, machineId) => {
+				if (request.prompt === "drop") throw new Error("Gaming PC is offline");
+				remote.push({ machineId, request });
+				return { ok: true, sessionId: request.prompt === "unlisted" ? null : "s-pc" };
+			},
+		},
 	});
 	const call = (sessions: unknown) => starts.join("i1").rpc.tools[0]!.execute({ sessions }, { toolCallId: "c1", signal: new AbortController().signal });
-	return { call, asked, started };
+	return { call, asked, started, remote };
 }
 
 const proposal = (title: string, prompt = `Do ${title}`) => ({ title, cwd: "~/code/app", branch: `feat/${title}`, prompt, projectId: null, stepIds: [] });
@@ -59,6 +72,35 @@ describe("the start_sessions tool", () => {
 		expect(call(Array.from({ length: 7 }, (_, i) => proposal(`s${i}`)))).rejects.toThrow("1 to 6 sessions");
 		expect(call([{ ...proposal("api"), stepIds: ["st1"] }])).rejects.toThrow("needs its projectId");
 		expect(asked).toEqual([]);
+	});
+});
+
+describe("start_sessions on a paired computer", () => {
+	const there = (title: string, prompt?: string) => ({ ...proposal(title, prompt), cwd: "C:\\code\\app", machine: "gaming pc" });
+
+	test("starts there, not here, only once the user ticks the card that names the computer", async () => {
+		const { call, asked, started, remote } = setup(() => ticks("port"));
+		const answer = await call([there("port"), there("skip")]);
+		expect(asked[0]).toMatchObject({ questions: [{ options: [{ label: "port", description: expect.stringContaining("On Gaming PC · C:\\code\\app") }, {}] }] });
+		expect(remote.map(({ machineId, request }) => [machineId, request.cwd, request.prompt])).toEqual([["pc", "C:\\code\\app", "Do port"]]);
+		expect(started).toEqual([]);
+		expect(answer).toContain("started on Gaming PC as [port](#session/s-pc), id s-pc");
+	});
+
+	test("says so when the computer is offline, unknown, or lacks the directory, without asking the user", async () => {
+		const { call, asked, remote } = setup(() => ticks("port"));
+		await expect(call([{ ...there("port"), machine: "Studio" }])).rejects.toThrow("Studio is offline");
+		await expect(call([{ ...there("port"), machine: "Laptop" }])).rejects.toThrow("Paired: Gaming PC, Studio.");
+		await expect(call([{ ...there("port"), cwd: "~/code/app" }])).rejects.toThrow("It lists: C:\\code\\app.");
+		await expect(call([{ ...there("port"), projectId: "p1" }])).rejects.toThrow("names a project of this computer");
+		expect([asked, remote]).toEqual([[], []]);
+	});
+
+	test("reports a computer that went offline after the card, and one that has not listed the session yet", async () => {
+		const { call } = setup(() => ticks("a", "b"));
+		const answer = await call([there("a", "drop"), there("b", "unlisted")]);
+		expect(answer).toContain("- a: did not start on Gaming PC: Gaming PC is offline");
+		expect(answer).toContain("- b: started on Gaming PC; the sidebar lists it under Gaming PC.");
 	});
 });
 

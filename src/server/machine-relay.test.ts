@@ -3,12 +3,13 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fromPartial } from "@total-typescript/shoehorn";
 import type { Server } from "bun";
 import { MEDIA_KEY_PARAM, SOCKET_TOKEN_PREFIX } from "../shared/access";
 import { MACHINE_MEDIA_PATH, MACHINE_PROJECTS_PATH, machineMediaUrl, machineProjectsUrl, remoteId } from "../shared/machines";
 import { applyProjectChange, type ProjectChange, type ProjectList } from "../shared/projects";
 import type { ClientMsg, ServerMsg } from "../shared/protocol";
-import { type LiveView, newSessionRequest } from "../shared/sessions";
+import { type LiveView, newSessionRequest, type RosterHost } from "../shared/sessions";
 import { until } from "../test-limit";
 import { guardsFor } from "./http";
 import { MachineRelay, remoteMessage, splitWatch } from "./machine-relay";
@@ -207,6 +208,51 @@ test("a start the machine answers after the wait fails with a warning, and its l
 	await expect(relay.start(peer, { t: "start", reqId: 7, machine: "studio", ...newSessionRequest("~/slow", "hi") }, "studio", 150)).rejects.toThrow("before you try again");
 	await until(() => sent.length > 0);
 	expect(sent).toEqual([{ t: "started", reqId: 7, result: { ok: true, instanceId: remoteId("studio", "new-1"), workspace: "~/slow", prompt: null } }]);
+});
+
+/** The relay over `machines`, whose Studio lists live session `s-studio` as {@link VIEW}'s, and the relay's own rows. */
+function withRow(machines: Machines) {
+	const rows = [fromPartial<RosterHost>({ instanceId: VIEW.instanceId, sessionId: "s-studio", status: "idle", requests: [], machine: { id: "studio", name: "Studio", lastSeenAt: null } })];
+	return { rows, relay: new MachineRelay({ listen: onFrame => machines.listen(onFrame), link: id => machines.link(id), hosts: () => rows }, () => {}) };
+}
+
+test("an agent's message to a machine's session goes there, and is promoted there, by its bare id", async () => {
+	const remote = fakeRemote();
+	const { machines } = setup(remote.url);
+	await until(() => machines.link("studio")?.refusal() === null);
+	const { relay, rows } = withRow(machines);
+	expect(relay.reach("s-local")).toBeNull();
+	const session = relay.reach("s-studio")!;
+	await session.prompt(null, "Run the tests", [], "followUp");
+	expect(await session.promote(null, "Run the tests")).toBe(true);
+	const view = { kind: "live", instanceId: "one", agentId: null };
+	expect(remote.received.filter(frame => frame.t === "prompt" || frame.t === "promote")).toMatchObject([
+		{ t: "prompt", view, text: "Run the tests", delivery: "followUp" },
+		{ t: "promote", view, text: "Run the tests" },
+	]);
+	expect([session.machine, session.finished(0)]).toEqual(["Studio", false]);
+	rows.pop();
+	expect(session.finished(0)).toBe(true);
+});
+
+test("an agent's message to an offline machine's session, and its start there, fail saying which machine", async () => {
+	const { machines } = setup("http://127.0.0.1:9");
+	const { relay } = withRow(machines);
+	expect(() => relay.reach("s-studio")).toThrow("Studio is offline");
+	await expect(relay.startFor(newSessionRequest("~/code/app", "hi"), "studio")).rejects.toThrow("Studio is offline");
+});
+
+test("an agent's start on a machine reaches it, and answers with the session's id once the machine lists it", async () => {
+	const remote = fakeRemote();
+	const { machines } = setup(remote.url);
+	await until(() => machines.link("studio")?.refusal() === null);
+	const { relay, rows } = withRow(machines);
+	const request = newSessionRequest("~/code/app", "hi");
+	expect(await relay.startFor(request, "studio", 0)).toEqual({ ok: true, sessionId: null });
+	expect(remote.received.find(frame => frame.t === "start")).toMatchObject({ kind: "new", cwd: "~/code/app", prompt: "hi", machine: null });
+	const starting = relay.startFor(request, "studio");
+	rows.push(fromPartial<RosterHost>({ instanceId: remoteId("studio", "new-1"), sessionId: "s-new" }));
+	expect(await starting).toEqual({ ok: true, sessionId: "s-new" });
 });
 
 test("the media route fetches the machine's image through its link, without the key or the machine's headers", async () => {

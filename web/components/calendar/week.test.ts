@@ -69,6 +69,11 @@ test("an hourly routine folds each day's slots into one item, and a slot already
 	expect(days[6]!.items).toEqual([{ kind: "slot", at: at("2026-12-20T00:00:00+01:00"), last: at("2026-12-20T23:00:00+01:00"), count: 24, routine: hourly }]);
 });
 
+test("a send that waits for a calm computer shows at now rather than when it was scheduled", () => {
+	const calm = { ...send("calm", "2026-12-14T09:00:00+01:00"), calm: true as const };
+	expect(calendarWeek("2026-12-14", [], [calm], now).flatMap(day => day.items)).toEqual([{ kind: "send", at: now, send: calm }]);
+});
+
 test("a disabled routine, one on another computer, and a past week show runs but no slots", () => {
 	const ran = { at: at("2026-12-15T09:00:00+01:00"), outcome: { kind: "failed" } as const, errors: ["boom"], triggeredBy: [] };
 	const off = routine({ id: "off", enabled: false, runs: [ran] });

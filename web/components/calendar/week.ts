@@ -54,6 +54,10 @@ export function calendarWeek(monday: string, routines: readonly Routine[], sends
 		const coming = Map.groupBy(comingRuns(routine, from, to, now), at => localDay(at));
 		for (const runs of coming.values()) for (const item of slotItems(routine, runs)) add(item);
 	}
-	for (const send of sends) if (send.at >= from && send.at < to) add({ kind: "send", at: send.at, send });
+	for (const send of sends) {
+		// One that waits for a calm computer has no time of its own, so it shows now.
+		const at = send.calm && send.state.phase === "waiting" ? Math.max(send.at, now) : send.at;
+		if (at >= from && at < to) add({ kind: "send", at, send });
+	}
 	return days.map(day => ({ day, items: byDay.get(day)!.sort((a, b) => a.at - b.at) }));
 }

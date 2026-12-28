@@ -139,3 +139,10 @@ In the context of showing every machine's sessions in one sidebar, facing sessio
   The laptop checks it with `parseProjectChange` and relays it over the machine's link as the `module-change` a page there would send, so a machine that already greets with this frame protocol takes it with no update.
 - The page shows a change at once and reads the list again once the machine answered, so a change the machine refused is undone and says why.
 - The rest of the project stays read-only here, and no session or Pilot starts from this page: a project's sessions run on its own machine.
+
+## Amendment 2026-12-28: an agent here messages and starts a session on a paired machine
+
+- No new socket message: `resume_session` sends the `prompt` and `promote` of decision 4 to a machine's live session, and `start_sessions` sends the `start` of decision 5, through `MachineRelay.reach` and `MachineRelay.startFor`.
+- An agent starts nothing on another machine without the user ticking it in the card, which names the machine; a Pilot's starts without a card stay on this computer, as do a project's sessions.
+- A machine that is not online is refused by name, a start before the card shows.
+- Re-opening a machine's archived session and `wait_for_session` stay on each computer: neither the past list nor the reply files are relayed.
