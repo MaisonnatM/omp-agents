@@ -2,7 +2,7 @@ import { fromPartial } from "@total-typescript/shoehorn";
 import { expect, test } from "bun:test";
 import type { Project, ProjectStep } from "../../../src/shared/projects";
 import type { RosterHost, ScheduledCheck } from "../../../src/shared/sessions";
-import { pilotWait } from "./pilot-wait";
+import { askingSteps, pilotWait } from "./pilot-wait";
 
 const step = (id: string, change: Partial<ProjectStep> = {}): ProjectStep => ({ id, text: id, done: false, ...change });
 const project = (steps: ProjectStep[], paused = false): Project => fromPartial({ id: "p", steps, sessionIds: ["pilot"], pilot: { sessionId: "pilot", paused, maxSessions: 4 } });
@@ -16,8 +16,17 @@ test("a stopped Pilot, or one that asks something, waits on you, even while its 
 	expect(pilotWait(project(taken), [host("pilot", { status: "needs-input" }), working])).toBe("Waits on your answer");
 });
 
-test("a step session's question comes before the others' work, and one that stopped short of its step waits on you", () => {
-	expect(pilotWait(project(taken), [host("s1", { status: "needs-input" }), host("s2", { status: "working" })])).toBe("Waits on your answer to a step session");
+test("a step whose session asks you something is named once per session, by its sub-step, until it is done", () => {
+	const nested = [step("a", { sessionId: "s1" }), step("a1", { parentId: "a", sessionId: "s1", done: true }), step("a2", { parentId: "a", sessionId: "s1" }), step("a3", { parentId: "a", sessionId: "s1" }), step("b", { sessionId: "s2" })];
+	const named = (steps: ProjectStep[], hosts: RosterHost[]) => askingSteps(project(steps), hosts).map(({ step, host }) => [step.id, host.sessionId]);
+	const asks = host("s1", { status: "needs-input" });
+	expect(named(nested, [asks, host("s2", { status: "working" }), host("stranger", { status: "needs-input" })])).toEqual([["a2", "s1"]]);
+	expect(named(nested, [host("s1"), host("s2")])).toEqual([]);
+	expect(named([step("b", { sessionId: "s1", done: true })], [asks])).toEqual([]);
+});
+
+test("a step session's question, which the plan names itself, silences the wait, and one that stopped short of its step waits on you", () => {
+	expect(pilotWait(project(taken), [host("s1", { status: "needs-input" }), host("s2", { status: "working" })])).toBeNull();
 	expect(pilotWait(project(taken), [host("s1"), host("s2", { scheduledCheck: checks("pending") })])).toBe("Waits on you: a step session stopped before its step was done");
 });
 

@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-28
+- A project's plan now names each step whose session waits on your answer, and a click opens the session at its question. Before, it only said that some step session waited.
 - Removed: the Start session buttons and Select mode of a project's plan. The Pilot starts the sessions of the steps; to start one by hand, open a new session in the project and write what it should do.
 - Settings › Extensions now says what reloading a running session picks up after a change: skills, commands, and agents. MCP servers still need a new session. Before, it named a command that does not exist.
 - Behind the scenes: tested with omp 19.8.15, with our own fixes to omp carried over to it.

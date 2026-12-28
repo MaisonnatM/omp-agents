@@ -1,5 +1,5 @@
 /**
- * A project's plan as its page's checklist: how far it is, the step up next to mark done, and each
+ * A project's plan as its page's checklist: how far it is, the steps whose session waits on your answer, the step up next to mark done, and each
  * top-level step as a group to fold with its sub-steps and their count, open groups first. A toolbar that stays on screen hides done steps and folds
  * every group. A step a session works on names that session, and whether it runs; Up next passes over one that runs.
  * The Pilot's controls sit on the progress line, or under the empty plan's note, and start, stop, and tune the project's Pilot.
@@ -17,8 +17,9 @@ import { useStableOrder } from "../../hooks/use-stable-order";
 import { sessionLabel } from "../../labels";
 import { shortcutLabels, useShortcuts } from "../../shortcuts";
 import { offerUndo } from "../toaster";
-import { AddLine, EmptyNote, type OnProjectChange, PROJECT_UNDO, type ProjectSessions, RemoveButton, RowAction, type SessionRef, SessionLink } from "./parts";
+import { AddLine, EmptyNote, type OnProjectChange, PROJECT_UNDO, type ProjectSessions, RemoveButton, RowAction, sessionHref, type SessionRef, SessionLink } from "./parts";
 import { PilotControls, PilotStartError, RemotePilot, usePilotStart } from "./pilot";
+import { askingSteps } from "./pilot-wait";
 import { StepInput } from "./step-input";
 
 export function Plan({ project, sessions, readOnly, onChange }: { project: Project; sessions: ProjectSessions; readOnly: boolean; onChange: OnProjectChange }) {
@@ -43,6 +44,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 	const [hideDone, setHideDone] = useState(false);
 	const [addingUnder, setAddingUnder] = useState<string | null>(null);
 	const numbers = useMemo(() => stepNumbers(project.steps), [project.steps]);
+	const asking = askingSteps(project, sessions.hosts);
 	const shown = hideDone ? groups.filter(group => !group.complete) : groups;
 	const foldable = shown.filter(group => group.subSteps.length > 0);
 	const allExpanded = foldable.length > 0 && foldable.every(group => expanded.has(group.step.id));
@@ -136,6 +138,27 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 							{pilot}
 						</div>
 						{pilotError}
+						{asking.length > 0 && (
+							<ul className="flex min-w-0 flex-col gap-1">
+								{asking.map(({ step, host }) => (
+									<li key={host.instanceId} className="flex min-w-0">
+										<a
+											{...activityControl("projects.step.question")}
+											href={sessionHref(host.sessionId ?? "", host)}
+											className="group/question flex min-w-0 items-baseline gap-1.5 rounded-sm text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+										>
+											<span className="size-1.5 shrink-0 -translate-y-px rounded-full bg-warning" aria-hidden />
+											<span className="line-clamp-2 min-w-0 text-muted-foreground">
+												Waits on your answer:{" "}
+												<span className="font-medium text-foreground group-hover/question:underline">
+													{numbers.get(step.id)} {step.text}
+												</span>
+											</span>
+										</a>
+									</li>
+								))}
+							</ul>
+						)}
 						<div
 							role="progressbar"
 							aria-label="Plan progress"

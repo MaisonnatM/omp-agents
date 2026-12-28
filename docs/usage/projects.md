@@ -24,6 +24,7 @@ Every session in it gets that brief when it starts, so a new session knows where
 - Edit the project's name and goal in place: Enter or leaving the field saves, Escape drops your edit.
 - Under them, a large percentage and a progress bar show how much of the plan is done, out of how many steps; a step with sub-steps counts once per sub-step, not once more for itself.
 - **Up next** names the first step left to do that has no sub-step left under it and that no running session works on, with its number and its group: **Mark done** ticks it and moves the box to the step after it, opening that step's group.
+- When a step's session waits on your answer, the plan's progress names the step under the percentage; click it to open the session at its question.
 - **Start Pilot**, on the progress line, starts one session that drives the plan to done on its own: it asks you its questions once, up front, and your answers approve the project's direction, then it writes or refines the plan and starts one session per step, each on its own branch, up to the number of sessions you let it run at once (4 unless you change it, at most 12).
   On an empty plan, **Start Pilot** sits under the note instead; if the Pilot cannot start, why shows on its own line under it.
   A session already in the project can also make itself the Pilot when you ask it to, or when the project has no Pilot session running; it cannot take the place of a Pilot session that still runs.

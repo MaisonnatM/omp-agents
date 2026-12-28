@@ -22,6 +22,7 @@ export type ProjectsControlId =
 	| "projects.step.describe"
 	| "projects.step.remove"
 	| "projects.step.add-sub"
+	| "projects.step.question"
 	| "projects.pilot.start"
 	| "projects.pilot.make"
 	| "projects.pilot.pause"
@@ -106,6 +107,7 @@ export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectL
 		{ id: "projects.step.describe", label: "Project step description", area: "Projects" },
 		{ id: "projects.step.remove", label: "Project step Remove button", area: "Projects" },
 		{ id: "projects.step.add-sub", label: "Project step Add a sub-step button", area: "Projects" },
+		{ id: "projects.step.question", label: "Project plan link to a step's question", area: "Projects" },
 		{ id: "projects.pilot.start", label: "Project Start Pilot button", area: "Projects" },
 		{ id: "projects.pilot.make", label: "Project session Make Pilot button", area: "Projects" },
 		{ id: "projects.pilot.pause", label: "Project Stop Pilot and Resume Pilot button", area: "Projects" },
