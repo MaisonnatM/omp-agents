@@ -45,9 +45,9 @@ function ScheduledDraftPage({ send, request, workspaces, connected, completions 
 	const now = useMinute();
 	const change = useAction((...changes: ScheduledChange[]) => changes.reduce((done, next) => done.then(() => ask({ t: "schedule", change: next })), Promise.resolve()), "Could not change the scheduled session");
 	/** The send with the draft's start, at `when`, else at its own time. */
-	const updated = (op: ScheduledOp, when: ScheduleWhen | null): ScheduledChange => ({
+	const updated = (op: ScheduledOp, { at, reset, calm }: ScheduleWhen = send): ScheduledChange => ({
 		op: "update",
-		send: { id: send.id, at: when?.at ?? send.at, reset: when ? when.reset : send.reset, target: { kind: "start", request: newSessionRequest(cwd, op.prompt, { ...op, projectId, stepIds: projectId === null ? [] : request.stepIds, subject: request.subject }) } },
+		send: { id: send.id, at, reset, ...(calm && { calm }), target: { kind: "start", request: newSessionRequest(cwd, op.prompt, { ...op, projectId, stepIds: projectId === null ? [] : request.stepIds, subject: request.subject }) } },
 	});
 	return (
 		<NewSession
@@ -58,7 +58,7 @@ function ScheduledDraftPage({ send, request, workspaces, connected, completions 
 			completions={completions}
 			onComplete={(reqId, text, cursor) => post({ t: "complete", reqId, scope: { kind: "new", cwd }, text, cursor })}
 			onPickCwd={setCwd}
-			onStart={op => change.run(updated(op, null), { op: "send-now", id: send.id })}
+			onStart={op => change.run(updated(op), { op: "send-now", id: send.id })}
 			onSchedule={(op, when) => ask({ t: "schedule", change: updated(op, when) })}
 			projectId={projectId}
 			onDropProject={() => setProjectId(null)}
@@ -68,7 +68,7 @@ function ScheduledDraftPage({ send, request, workspaces, connected, completions 
 				when: whenLabel(send, now),
 				error: send.state.phase === "failed" ? send.state.error : null,
 				busy: send.state.phase === "sending" || change.pending,
-				onSave: op => ask({ t: "schedule", change: updated(op, null) }),
+				onSave: op => ask({ t: "schedule", change: updated(op) }),
 				onCancel: () => change.run({ op: "remove", id: send.id }),
 			}}
 		/>

@@ -40,7 +40,7 @@ interface CalendarEvent extends Meeting {
 
 function sendEvent(send: ScheduledSend, at: number, sessions: KnownSessions): CalendarEvent {
 	const { target, state } = send;
-	const status = state.phase === "failed" ? `Failed: ${state.error}` : state.phase === "sending" ? "Sending…" : null;
+	const status = state.phase === "failed" ? `Failed: ${state.error}` : state.phase === "sending" ? "Sending…" : send.calm ? "Once this computer is calm and plugged in" : null;
 	const base = { id: `send:${send.id}`, start: new Date(at), end: new Date(at + ITEM_LENGTH), tone: (state.phase === "failed" ? "orange" : "purple") as MeetingTone };
 	switch (target.kind) {
 		case "message":

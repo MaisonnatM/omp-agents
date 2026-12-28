@@ -252,8 +252,8 @@ export class Dashboard {
 			onRebaseChange: () => void this.#notices.check(REBASE_KINDS),
 		}));
 		const scheduledCheck = (sessionId: string): ScheduledCheck | null => {
-			const at = nextSendTo(scheduled.value, sessionId);
-			if (at !== null) return { kind: "send", at };
+			const send = nextSendTo(scheduled.value, sessionId);
+			if (send !== null) return { kind: "send", at: send.at, ...(send.calm && { calm: send.calm }) };
 			const prs = prFollowers.watchedBy(sessionId);
 			return prs.length > 0 ? { kind: "pull-request", prs } : null;
 		};

@@ -37,13 +37,15 @@ export interface ScheduledSend {
 	 * (`Anthropic limit`); `null` for a time picked by hand, or a continue whose provider named no reset.
 	 */
 	reset: string | null;
+	/** From `at` on it waits until the computer's load is low and it is plugged in; left out for a send that goes at `at`. */
+	calm?: true;
 	target: ScheduledTarget;
 	createdAt: number;
 	state: ScheduledState;
 }
 
 /** What the page sends of a scheduled send: all but its creation time and its state, which the server keeps. */
-export type ScheduledSpec = Pick<ScheduledSend, "id" | "at" | "reset" | "target">;
+export type ScheduledSpec = Pick<ScheduledSend, "id" | "at" | "reset" | "calm" | "target">;
 
 /** One edit of the scheduled sends; the page picks a new send's `id`, so an add sent twice adds once. */
 export type ScheduledChange =
@@ -106,10 +108,10 @@ function parseScheduledTarget(value: unknown): Parsed<ScheduledTarget> {
  */
 export function parseScheduledSpec(value: unknown): Parsed<ScheduledSpec> {
 	if (!isObject(value)) return null;
-	const { id, at, reset } = value;
+	const { id, at, reset, calm } = value;
 	const target = parseScheduledTarget(value.target);
-	if (!isNonEmpty(id) || !isSafeInteger(at) || (reset !== null && !isNonEmpty(reset)) || !target) return null;
-	return { ok: { id, at, reset, target: target.ok } };
+	if (!isNonEmpty(id) || !isSafeInteger(at) || (reset !== null && !isNonEmpty(reset)) || (calm !== undefined && calm !== true) || !target) return null;
+	return { ok: { id, at, reset, ...(calm && { calm }), target: target.ok } };
 }
 
 /** The send `id` that an edit may change: one that waits or failed. A send under way may already have reached its session, and one that is gone was sent or canceled. */
@@ -166,15 +168,15 @@ export function applyScheduled(sends: ScheduledSend[], change: Exclude<Scheduled
 	}
 }
 
-/** Whether `send` waits and its time has come. */
+/** Whether `send` waits and its time has come; one that waits for a calm computer may still be held. */
 export const isDueSend = (send: ScheduledSend, now: number): boolean => send.state.phase === "waiting" && send.at <= now;
 
-/** When the soonest send to session `sessionId` that waits or is under way goes out, `null` when none does; a failed one waits on you instead. */
-export function nextSendTo(sends: readonly ScheduledSend[], sessionId: string): number | null {
-	let next: number | null = null;
-	for (const { target, state, at } of sends) {
-		if (target.kind === "start" || target.sessionId !== sessionId || state.phase === "failed") continue;
-		if (next === null || at < next) next = at;
+/** The soonest send to session `sessionId` that waits or is under way, `null` when none does; a failed one waits on you instead. */
+export function nextSendTo(sends: readonly ScheduledSend[], sessionId: string): ScheduledSend | null {
+	let next: ScheduledSend | null = null;
+	for (const send of sends) {
+		if (send.target.kind === "start" || send.target.sessionId !== sessionId || send.state.phase === "failed") continue;
+		if (next === null || send.at < next.at) next = send;
 	}
 	return next;
 }

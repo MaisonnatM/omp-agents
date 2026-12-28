@@ -67,6 +67,7 @@ function harness(dir = mkdtempSync(join(tmpdir(), "omp-agents-continue-"))) {
 		now: () => fake.now,
 		onChange: () => {},
 		holdsUnattended: () => fake.holds,
+		isCalm: async () => true,
 	});
 	const auto = new AutoContinue({
 		file,
