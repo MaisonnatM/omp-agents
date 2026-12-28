@@ -84,11 +84,10 @@ export interface Dashboard {
 	dismissTrust: (reqId: number) => void;
 }
 
-/** Where the New session dialog's draft starts: its directory, `null` for the default, and the project and the steps of it the session joins. */
+/** Where the New session dialog's draft starts: its directory, `null` for the default, and the project the session joins. */
 export interface NewSessionTarget {
 	cwd: string | null;
 	projectId: string | null;
-	stepIds: string[];
 	/** The paired machine the draft opens on, as its sidebar folder's New session picks; `null` for this computer. */
 	machine: string | null;
 	/** The start of this draft that failed, by `reqId`: the dialog shows its reason and opens on its images and picks; `null` for none. */
@@ -330,7 +329,7 @@ export function useDashboard(): Dashboard {
 	newSessionRef.current = newSession;
 	const openNewSession = useCallback((at?: Partial<Omit<NewSessionTarget, "failed">>) => {
 		dispatch({ t: "dismiss-start", kind: "new" });
-		setNewSession({ cwd: at?.cwd ?? null, projectId: at?.projectId ?? null, stepIds: at?.stepIds ?? [], machine: at?.machine ?? null, failed: null });
+		setNewSession({ cwd: at?.cwd ?? null, projectId: at?.projectId ?? null, machine: at?.machine ?? null, failed: null });
 	}, []);
 	const closeNewSession = useCallback(() => setNewSession(null), []);
 
@@ -373,7 +372,7 @@ export function useDashboard(): Dashboard {
 			}
 			if (toast !== null) toasts.dismiss(toast);
 			putDraft(NEW_DRAFT_KEY, op.prompt);
-			setNewSession({ cwd: op.machine === null ? op.cwd : null, projectId: op.projectId, stepIds: op.stepIds, machine: op.machine, failed: reqId });
+			setNewSession({ cwd: op.machine === null ? op.cwd : null, projectId: op.projectId, machine: op.machine, failed: reqId });
 		}
 	}, [state.starts]);
 	const changeModule = useCallback(

@@ -22,8 +22,6 @@ export type ProjectsControlId =
 	| "projects.step.describe"
 	| "projects.step.remove"
 	| "projects.step.add-sub"
-	| "projects.step.select"
-	| "projects.step.start"
 	| "projects.pilot.start"
 	| "projects.pilot.make"
 	| "projects.pilot.pause"
@@ -43,7 +41,7 @@ export type ProjectsControlId =
 	| "projects.tab.decisions"
 	| "projects.tab.activity";
 
-type ProjectsShortcutId = "projectsNext" | "projectsPrevious" | "projectsNew" | "projectsTickStep" | "projectsStartSession";
+type ProjectsShortcutId = "projectsNext" | "projectsPrevious" | "projectsNew" | "projectsTickStep";
 
 export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectList, ProjectChange, ProjectsShortcutId, ProjectsControlId> = {
 	id: "projects",
@@ -90,12 +88,6 @@ export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectL
 			},
 			{ id: "projectsNew", label: "Projects: make a new project", command: "New project", keys: [] },
 			{ id: "projectsTickStep", label: "Project tab: tick or untick the focused step, else mark Up next done", command: "Mark step done", keys: [{ chord: { key: "x" }, scope: "outside-fields" }] },
-			{
-				id: "projectsStartSession",
-				label: "Project tab: start a session on the focused step, else on Up next",
-				command: "Start session on step",
-				keys: [{ chord: { key: "Enter", mod: true }, scope: "anywhere" }],
-			},
 		],
 	},
 	controls: [
@@ -114,8 +106,6 @@ export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectL
 		{ id: "projects.step.describe", label: "Project step description", area: "Projects" },
 		{ id: "projects.step.remove", label: "Project step Remove button", area: "Projects" },
 		{ id: "projects.step.add-sub", label: "Project step Add a sub-step button", area: "Projects" },
-		{ id: "projects.step.select", label: "Project plan Select button, or a step's box or text while selecting", area: "Projects" },
-		{ id: "projects.step.start", label: "Project plan Start session button, or a step's play button", area: "Projects" },
 		{ id: "projects.pilot.start", label: "Project Start Pilot button", area: "Projects" },
 		{ id: "projects.pilot.make", label: "Project session Make Pilot button", area: "Projects" },
 		{ id: "projects.pilot.pause", label: "Project Stop Pilot and Resume Pilot button", area: "Projects" },

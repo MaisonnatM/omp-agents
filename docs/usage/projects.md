@@ -23,7 +23,7 @@ Every session in it gets that brief when it starts, so a new session knows where
 - An open project's page has an arrow back to the table, and its header says when it started, or when it was archived.
 - Edit the project's name and goal in place: Enter or leaving the field saves, Escape drops your edit.
 - Under them, a large percentage and a progress bar show how much of the plan is done, out of how many steps; a step with sub-steps counts once per sub-step, not once more for itself.
-- **Up next** names the first step left to do that has no sub-step left under it and that no running session works on, with its number and its group: **Mark done** ticks it and moves the box to the step after it, opening that step's group, and **Start session** opens a new session in the project on it.
+- **Up next** names the first step left to do that has no sub-step left under it and that no running session works on, with its number and its group: **Mark done** ticks it and moves the box to the step after it, opening that step's group.
 - **Start Pilot**, on the progress line, starts one session that drives the plan to done on its own: it asks you its questions once, up front, and your answers approve the project's direction, then it writes or refines the plan and starts one session per step, each on its own branch, up to the number of sessions you let it run at once (4 unless you change it, at most 12).
   On an empty plan, **Start Pilot** sits under the note instead; if the Pilot cannot start, why shows on its own line under it.
   A session already in the project can also make itself the Pilot when you ask it to, or when the project has no Pilot session running; it cannot take the place of a Pilot session that still runs.
@@ -43,8 +43,6 @@ Every session in it gets that brief when it starts, so a new session knows where
 - A step can hold sub-steps, one level deep: the plus button on a step's row opens its group and a field under it, where Enter adds one and Escape closes it.
 - Sub-steps are numbered under their step, such as 2.1.
 - The bar over the plan stays at the top while you scroll it. **Hide done**, with how many steps are done, hides finished groups and ticked sub-steps.
-- The play button on a step's row, shown on hover for a step not done yet, opens a new session in the project with that step and its sub-steps already written in its prompt, along with a line asking it to tick each one it finishes.
-- **Select** turns the boxes into a selection: picking a step picks its sub-steps too, and **Start session** in the bar does the same for every picked step.
 - Under the plan, **Sessions** and **Decisions** sit side by side, with **Recent activity** below them.
 - **Sessions** is a table of the project's sessions, running first, each with its status, the pull requests it links, and its last update; hover a name to read it whole.
 - **Decisions** lists what was settled, and **Recent activity** lists log lines newest first, each with the session that wrote it, or You; each card adds a line from the field at its foot.

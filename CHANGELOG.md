@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-28
+- Removed: the Start session buttons and Select mode of a project's plan. The Pilot starts the sessions of the steps; to start one by hand, open a new session in the project and write what it should do.
 - Settings › Extensions now says what reloading a running session picks up after a change: skills, commands, and agents. MCP servers still need a new session. Before, it named a command that does not exist.
 - Behind the scenes: tested with omp 19.8.15, with our own fixes to omp carried over to it.
 - Agents that work in a separate copy of a project now find its design guide and example images there. Before, opening one failed.
