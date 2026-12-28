@@ -7,9 +7,10 @@
 import { errorText, isObject } from "../json";
 import { isMachineMediaUrl, MACHINE_GONE, machineMediaUrl, remoteId, splitRemoteId } from "../shared/machines";
 import type { ModelEntry } from "../shared/models";
+import type { ReachedSession } from "./session-resumes";
 import type { TrustAsk } from "../shared/project-trust";
 import type { ClientMsg, ServerMsg, TextAppend } from "../shared/protocol";
-import type { CompletionItem, LiveView, RosterHost, StartResult, View, WithdrawnMessage } from "../shared/sessions";
+import type { CompletionItem, LiveView, NewSessionRequest, RosterHost, StartResult, View, WithdrawnMessage } from "../shared/sessions";
 import type { Turn } from "../shared/trajectory";
 import type { AgentMedia, AgentSource, ChangedFile, Item } from "../shared/transcript";
 import type { MachineLink } from "./machine-link";
@@ -219,7 +220,7 @@ export function parseRelayed(machineId: string, frame: Record<string, unknown>):
 
 /** A relayed request the machine has not answered yet, whose replies go back to the page that sent it. */
 interface Asked extends Relayed {
-	peer: Peer;
+	peer: Pick<Peer, "reply">;
 }
 
 /** A start relayed to machine `machineId` under the relay's own `reqId`, whose `started` goes to `answer`. */
@@ -230,6 +231,12 @@ interface RelayedStart {
 
 /** How long a start on a machine may take, as omp starts and checks out there before it answers: far past a request's wait. */
 export const START_WAIT_MS = 120_000;
+
+/** How long an agent's start waits for the machine to list the new session, whose row can come after its answer. */
+const ROW_WAIT_MS = 5_000;
+
+/** How a start an agent asked for on a machine went. */
+export type RemoteStart = { ok: true; sessionId: string | null } | { ok: false; error: string };
 
 /** Whether `reply` answers `asked`: a `withdrawn` its `dequeue` or `interrupt`, `completions` its `complete`, `models` its `list-models`. */
 function answers({ id, msg }: Asked, reply: ServerMsg): boolean {
@@ -278,7 +285,7 @@ export class MachineRelay {
 	}
 
 	/** Relays `relayed`, settling once the machine handled it; its replies go to `peer`. Refused at once while the machine is not online. */
-	async send(peer: Peer, relayed: Relayed): Promise<void> {
+	async send(peer: Pick<Peer, "reply">, relayed: Relayed): Promise<void> {
 		const link = this.links.link(relayed.machineId);
 		if (!link) throw new Error(MACHINE_GONE);
 		const asked = { ...relayed, peer };
@@ -297,7 +304,7 @@ export class MachineRelay {
 	 * A start that fails waiting still hears the machine for another `waitMs`, so a session that starts late reaches the
 	 * page, which opens it in place of the failure rather than leaving a retry to start a second one.
 	 */
-	async start(peer: Peer, msg: StartMsg, machineId: string, waitMs = START_WAIT_MS): Promise<void> {
+	async start(peer: Pick<Peer, "send">, msg: StartMsg, machineId: string, waitMs = START_WAIT_MS): Promise<void> {
 		const link = this.links.link(machineId);
 		if (!link) throw new Error(MACHINE_GONE);
 		const refusal = link.refusal();
@@ -311,6 +318,51 @@ export class MachineRelay {
 			setTimeout(() => this.#starts.delete(reqId), waitMs).unref();
 			throw new Error(`${errorText(err)}; the session may still start there, so look for it under ${link.machine.name} before you try again`);
 		}
+	}
+
+	/** {@link start} for an agent here rather than a page: the new session's id, `null` when the machine did not list it within `rowWaitMs`. */
+	async startFor(request: NewSessionRequest, machineId: string, rowWaitMs = ROW_WAIT_MS): Promise<RemoteStart> {
+		const answered: StartResult[] = [];
+		await this.start({ send: msg => void (msg.t === "started" && answered.push(msg.result)) }, { t: "start", reqId: 0, machine: machineId, ...request }, machineId);
+		const [result] = answered;
+		if (!result) return { ok: false, error: "it did not say whether the session started" };
+		if (!result.ok) return { ok: false, error: result.error };
+		const sessionId = () => this.links.hosts().find(host => host.instanceId === result.instanceId)?.sessionId ?? null;
+		for (const until = Date.now() + rowWaitMs; sessionId() === null && Date.now() < until; ) await Bun.sleep(100);
+		return { ok: true, sessionId: sessionId() };
+	}
+
+	/** A paired machine's live session `sessionId` as an agent here reaches it, over the page's own messages; `null` when no machine lists it, and throws while its machine is not online. */
+	reach(sessionId: string): ReachedSession | null {
+		const host = this.links.hosts().find(row => row.sessionId === sessionId);
+		if (!host?.machine) return null;
+		const { instanceId, machine } = host;
+		const refusal = this.links.link(machine.id)?.refusal();
+		if (refusal !== null) throw new Error(refusal ?? MACHINE_GONE);
+		const view: LiveView = { kind: "live", instanceId, agentId: null };
+		const row = () => this.links.hosts().find(each => each.instanceId === instanceId);
+		const send = async (msg: ClientMsg): Promise<void> => {
+			const relayed = remoteMessage(msg);
+			if (!relayed) throw new Error(MACHINE_GONE);
+			await this.send({ reply() {} }, relayed);
+		};
+		return {
+			instanceId,
+			sessionId,
+			machine: machine.name,
+			row: () => row() ?? host,
+			finished: () => row() === undefined,
+			prompt: (_agentId, text, _images, delivery) => send({ t: "prompt", view, text, images: [], delivery }),
+			// The message already waits there as a follow-up, so a promotion that fails leaves it to go once the turn ends.
+			promote: (_agentId, text) =>
+				send({ t: "promote", view, text }).then(
+					() => true,
+					(error: unknown) => {
+						console.error(`omp-agents: promoting a message on ${machine.name} failed: ${errorText(error)}`);
+						return false;
+					},
+				),
+		};
 	}
 
 	/**

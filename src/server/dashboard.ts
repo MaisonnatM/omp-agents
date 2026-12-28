@@ -138,7 +138,7 @@ export class Dashboard {
 	readonly #onLiveUpdate: (instanceId: string, update: SessionUpdate) => void;
 	readonly #takeOver: () => void;
 	readonly #moves = new SessionMoves({ session: instanceId => this.#sessions.started(instanceId), admit: this.#admit });
-	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#reach.start(request), projects: () => this.#modules.projects.value, running: () => this.#sessions.sessionIds() });
+	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#reach.start(request), projects: () => this.#modules.projects.value, running: () => this.#sessions.sessionIds(), machines: { list: () => this.#machines.list(), start: (request, machineId) => this.#relay.startFor(request, machineId) } });
 	readonly #pilotTools = new PilotTools({
 		sessions: () => this.#sessions,
 		files: this.#files,
@@ -424,7 +424,8 @@ export class Dashboard {
 		this.#mergeCleanup = work.mergeCleanup;
 		this.#mergeQueue = work.mergeQueue;
 		this.#inboxes = work.inboxes;
-		this.#resumes = new SessionResumes({ reach, past, queueOf: instanceId => sessions.get(instanceId)?.row().queue ?? EMPTY_QUEUE });
+		const remoteTitles = () => machines.hosts().map(({ sessionId, sessionName }) => ({ sessionId, title: sessionName }));
+		this.#resumes = new SessionResumes({ reach: async sessionId => this.#relay.reach(sessionId) ?? (await reach(sessionId)), past: () => [...past(), ...remoteTitles()], queueOf: instanceId => sessions.get(instanceId)?.row().queue ?? EMPTY_QUEUE });
 		// Private sessions' files poke the views that follow them, but no format lists them, so they never show as past sessions.
 		this.#loops = new Loops([...SESSION_FORMATS, { root: privateSessionsDir, createRoot: true }], {
 			onRegistryTick: async () => {
