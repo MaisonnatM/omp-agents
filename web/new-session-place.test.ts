@@ -20,7 +20,7 @@ describe("where a draft starts", () => {
 	test("on a machine, it lists that machine's own workspaces, starts in its first, and keeps this computer's disk out", () => {
 		const place = draftPlace(here, { machine: studio, cwd: null });
 		expect(place).toMatchObject({ machine: { id: "studio", name: "Studio" }, cwd: "~/code/app", workspaces: studio.workspaces, note: null });
-		expect([place.creates, place.branches, place.skill, place.schedulable, place.dictates]).toEqual([false, false, false, false, false]);
+		expect([place.creates, place.branches, place.skill, place.schedulable]).toEqual([false, false, false, false]);
 	});
 
 	test("on a machine with no workspace, or offline, it says why it cannot start", () => {
@@ -29,6 +29,6 @@ describe("where a draft starts", () => {
 	});
 
 	test("on this computer, it keeps the directory and everything a local start does", () => {
-		expect(draftPlace(here, null)).toEqual({ machine: null, ...here, creates: true, branches: true, skill: true, schedulable: true, dictates: true, note: null });
+		expect(draftPlace(here, null)).toEqual({ machine: null, ...here, creates: true, branches: true, skill: true, schedulable: true, note: null });
 	});
 });

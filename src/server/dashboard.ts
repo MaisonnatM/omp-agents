@@ -12,7 +12,6 @@ import { mergedPullRequests } from "../pull-requests";
 import { createIntegrations, type Integrations } from "../integrations";
 import { errorText, isNonEmpty, isObject } from "../json";
 import type { LiveSession } from "../live-session";
-import { startDictation } from "../omp/dictation";
 import { agentDir } from "../omp/config";
 import { ompSandboxes } from "../omp/isolation";
 import { keptSessions } from "../omp/rpc";
@@ -95,7 +94,6 @@ import { SessionFiles } from "./session-files";
 import { RequestLedger } from "./request-ledger";
 import { ACTIVITY_KEPT_DAYS, ActivityStore } from "./activity-store";
 import { DAY_MS } from "../shared/days";
-import { Dictation } from "./dictation";
 import { createClientHandler } from "./socket";
 import { createStarter, joinAll, reattachAll, type SessionJoin } from "./start";
 import type { JsonInboxDir } from "./json-inbox";
@@ -138,7 +136,7 @@ export class Dashboard {
 	readonly #onLiveUpdate: (instanceId: string, update: SessionUpdate) => void;
 	readonly #takeOver: () => void;
 	readonly #moves = new SessionMoves({ session: instanceId => this.#sessions.started(instanceId), admit: this.#admit });
-	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#reach.start(request), projects: () => this.#modules.projects.value, running: () => this.#sessions.sessionIds() });
+	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#reach.start(request), projects: () => this.#modules.projects.value, running: () => this.#sessions.sessionIds(), machines: { list: () => this.#machines.list(), start: (request, machineId) => this.#relay.startFor(request, machineId) } });
 	readonly #pilotTools = new PilotTools({
 		sessions: () => this.#sessions,
 		files: this.#files,
@@ -203,7 +201,6 @@ export class Dashboard {
 	#stopMergeQueue = (): void => {};
 	readonly #loops: Loops;
 	readonly #requests: RequestLedger;
-	readonly #dictation = new Dictation(startDictation);
 	readonly #activity = new ActivityStore(activityDb);
 	readonly #selfUpdate: SelfUpdate;
 	/** The server, from {@link start} on; until then there is no socket to publish to. */
@@ -252,8 +249,8 @@ export class Dashboard {
 			onRebaseChange: () => void this.#notices.check(REBASE_KINDS),
 		}));
 		const scheduledCheck = (sessionId: string): ScheduledCheck | null => {
-			const at = nextSendTo(scheduled.value, sessionId);
-			if (at !== null) return { kind: "send", at };
+			const send = nextSendTo(scheduled.value, sessionId);
+			if (send !== null) return { kind: "send", at: send.at, ...(send.calm && { calm: send.calm }) };
 			const prs = prFollowers.watchedBy(sessionId);
 			return prs.length > 0 ? { kind: "pull-request", prs } : null;
 		};
@@ -424,7 +421,8 @@ export class Dashboard {
 		this.#mergeCleanup = work.mergeCleanup;
 		this.#mergeQueue = work.mergeQueue;
 		this.#inboxes = work.inboxes;
-		this.#resumes = new SessionResumes({ reach, past, queueOf: instanceId => sessions.get(instanceId)?.row().queue ?? EMPTY_QUEUE });
+		const remoteTitles = () => machines.hosts().map(({ sessionId, sessionName }) => ({ sessionId, title: sessionName }));
+		this.#resumes = new SessionResumes({ reach: async sessionId => this.#relay.reach(sessionId) ?? (await reach(sessionId)), past: () => [...past(), ...remoteTitles()], queueOf: instanceId => sessions.get(instanceId)?.row().queue ?? EMPTY_QUEUE });
 		// Private sessions' files poke the views that follow them, but no format lists them, so they never show as past sessions.
 		this.#loops = new Loops([...SESSION_FORMATS, { root: privateSessionsDir, createRoot: true }], {
 			onRegistryTick: async () => {
@@ -511,7 +509,6 @@ export class Dashboard {
 			sendScheduledNow: id => scheduledRunner.sendNow(id),
 			runRoutine: id => runner.runNow(id),
 			changeNotices: (ids, op) => notices.apply(ids, op),
-			dictation: this.#dictation,
 			owner: () => ownerLock.held,
 			activity: this.#activity,
 			relay: this.#relay,
@@ -671,7 +668,6 @@ export class Dashboard {
 		this.#views.watch(ws, [], [], []);
 		this.#relay.watch(ws, { t: "watch", views: [], trajectories: [], media: [] });
 		this.#requests.close(ws);
-		this.#dictation.close(ws);
 	}
 
 	/** The workspaces sessions count in: live ones first, then saved ones newest first. */

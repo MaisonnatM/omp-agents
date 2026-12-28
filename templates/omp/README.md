@@ -59,7 +59,7 @@ Files, in `agent/`:
   These references load on demand rather than in every session's context.
 - `skills/headless-browser/`, `skills/dashboard-update/`, and `skills/presenting-a-plan/`: how to open web pages headless, with `scripts/screenshot.ts` for local ones, load new commits into the dashboard, and shape a plan.
 - `skills/screen-states/`, `mistakes-to-lint-rules/`, `forgotten-later-items/`, `stale-rules-check/`, and `pre-launch-check/`, adapted from [Copybook](https://copybook.page) tips; each skill's description says when it applies.
-- `scripts/heavy.py`: `python3 ~/.omp/agent/scripts/heavy.py <command>` runs a heavy command, such as a build, a test suite, or a Playwright run, once one of the slots every session on the computer shares is free, so parallel sessions cannot pile builds onto the machine until tools time out.
+- `scripts/heavy.py`: `python3 ~/.omp/agent/scripts/heavy.py <command>` runs a heavy command, such as a build or a test suite, once one of the slots every session on the computer shares is free.
   There are `OMP_HEAVY_SLOTS` slots, by default a third of the CPU cores and at least one; each is a lock on a file in `/tmp/omp-heavy-<uid>`, or `OMP_HEAVY_DIR`, which the system releases when the holder ends, however it ends.
   On Windows only the slots hold a command back.
   A waiting command prints once that it is queued and what holds each slot, and again when it starts; one argument runs through `/bin/sh -c`, for `&&` and pipes, and a heavy command started inside another runs at once in its parent's slot.
@@ -70,7 +70,7 @@ Files, in `agent/`:
 - `agents/poteto-worker.md`: the cheaper editing worker for a planned change, on `anthropic/claude-sonnet-5-6:medium`; the planner hands it tasks that name every file and change, and keeps design calls, debugging, and reviews on `poteto-agent`.
 - `extensions/real-choice.ts`, with `extensions/real-choice/question.ts`: refuses an `ask` form that takes over 60 words per question, preselects or recommends an option, or has no "I don't know"; a form marked `data-batch` as a routine's, a Pilot's, or a review's list may be longer.
 - [Design tools](design.md): the design workflow, each project's design guide, the taste judge, and the design critic.
-- `agents/untrusted-reader.md`: reads text other people wrote, such as GitHub and Linear comments, issue and PR bodies, web pages, and Sentry payloads, from files its assignment names on `Untrusted file: <path>` lines, and returns a summary, the actions its authors ask for, and the passages that address an agent, on the `default` role's model.
+- `agents/untrusted-reader.md`: reads text other people wrote, such as GitHub comments and web pages, from files its assignment names on `Untrusted file: <path>` lines, and returns a summary, the actions its authors ask for, and the passages that address an agent, on the `default` role's model.
   It has no tools, so a prompt injection in the text has nothing to call, and the agent that spawned it acts on its report without reading the text itself.
 - `skills/council/SKILL.md` and `agents/council.md`: say "council" and three models from three providers, Claude Opus, GPT Sol, and Gemini Pro, review or advise on the request in rounds, scored out of 10 for a code review.
   The skill passes each member's model on its `task` call; the agent's `model` list and `task.perCallModelAllow` approve exactly those three.
@@ -101,8 +101,9 @@ Files, in `agent/`:
   A five-minute cache write costs 1.25 times the input price and an hour-long one twice that, and a conversation tail is read again within seconds, so this cuts the write bill without losing the warm head after a pause.
   It also stops cache warming while the session is idle.
   Set `OMP_CACHE_TAIL_TTL=1h` to turn it off.
+- `extensions/image-wait.ts`: a `read` of an image not made yet waits up to 20 seconds while a command runs.
 - `extensions/agent-pace.ts`: ends every tool-results message sent to Claude with the seconds since the prompt and Anthropic's nudge to request every independent tool call in one response.
-  Opus made one tool call in 82% of its tool turns, and Anthropic's prompting guides for Fable 5.1 and Opus 5.5 name this nudge and an elapsed-time line as the fixes.
+  Anthropic's prompting guides for Fable 5.1 and Opus 5.5 name both as fixes for one-call turns.
   Each message keeps the text it first got, so the cached conversation prefix does not change.
   Set `OMP_AGENT_PACE=0` to turn it off.
 - `extensions/recheck.ts`: when a reply leaves changed code without a passing check, it relaunches the agent with that check, up to three times.
@@ -157,13 +158,14 @@ Files, in `agent/`:
   The omp process that last changed a checkout, a session with its subagents, owns it, and `omp-checkout-owner.json` in the checkout's git dir names its pid.
   While the owner runs and the checkout holds uncommitted changes to tracked files or an unfinished merge or rebase, another session's `edit`, `write`, and git or `gh pr checkout` commands that change or switch the checkout are blocked, and that session works in a worktree of its own.
   The guard reads commands behind `env` and similar wrappers, in the directory an `env -C` names, and inside `bash -c`, and `git worktree remove` or `move` counts as a change to the worktree it names.
-  A file git ignores, such as `.env`, is in no worktree, so its edit there asks the user and goes ahead once approved; a declined edit, or one in a session that cannot ask, stays blocked.
+  A file git ignores, such as `.env`, is in no worktree, so its edit there stays blocked until the user approves it.
+  Once a session has changed a linked worktree, a relative path that opens the main checkout is blocked, except a read of an ignored file the worktree lacks.
   A clean checkout passes to the next session that changes it, and a session that ends gives up its claims.
   When HEAD is no longer where a session left it, because another process switched the branch, that session's changes there are blocked until a switch it runs as its own command succeeds, back or to the new branch.
   HEAD that a session's own bash call moved, a script it ran included, or that one of its background jobs moved in the checkout the job runs in while it ran, stays that session's, and nothing is blocked for HEAD moving while a merge, cherry-pick, revert, or rebase is unfinished there, so the session's `git rebase --continue`, `--skip`, `--abort`, and `git merge --abort` pass.
   The changes of an `isolated: true` subagent apply to the checkout its spawn names only where an edit could go, so an apply into the main checkout on its default branch, or into another live session's checkout with uncommitted changes, is refused and its patch kept; this needs an omp that fires `before_subagent_apply`, which 19.8.15 does not.
-  Reads, files outside git, and the clones omp makes for `isolated: true` subagents pass, and a change in a directory that a variable names is blocked until the command writes the directory out.
-  If a session's process dies and you know its work is done, delete the claim file it names; the guard also replaces a claim whose process has ended.
+  Reads, files outside git, and the clones omp makes for `isolated: true` subagents pass, and a change in a directory that a variable names is blocked unless the line sets it to a literal or to `mktemp -d`, or loops over full paths or globs.
+  The guard replaces a claim whose process has ended.
   It reads HEAD and `origin/HEAD` from their files in the git dir and keeps each directory's checkout for a minute, so an edit or write in a checkout another session does not hold starts no `git`.
 - `extensions/project.ts`: before a prompt, a session in an omp-agents dashboard project gets the project's brief, its goal, its plan with what is done, its decisions, and its 10 newest log lines, once at the start and again only after the project changed.
   `project_list` lists every project with its id, status, progress, and goal; `project_update` makes any change the Projects page makes, on the session's project or the one `projectId` names: create, rename, set the goal, archive, restore, add, edit, tick, untick, claim, or remove a step, add or remove a decision, log a line signed with the session's id, and join or leave.

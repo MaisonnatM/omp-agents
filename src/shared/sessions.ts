@@ -251,8 +251,8 @@ export interface WatchedChecks {
 	checks: CheckState | null;
 }
 
-/** A check that wakes a session later: a scheduled send to it, the soonest one when several wait, else the pull requests it watches. */
-export type ScheduledCheck = { kind: "send"; at: number } | { kind: "pull-request"; prs: WatchedChecks[] };
+/** A check that wakes a session later: a scheduled send to it, the soonest one when several wait, else the pull requests it watches. `calm` is a send that waits for a calm, plugged-in computer from `at` on. */
+export type ScheduledCheck = { kind: "send"; at: number; calm?: true } | { kind: "pull-request"; prs: WatchedChecks[] };
 
 /** Whether a watched pull request's checks are done and green, or it has none, so nothing about it is left to wait on. */
 const checksPassed = ({ checks }: WatchedChecks): boolean => checks === "passing" || checks === "none";

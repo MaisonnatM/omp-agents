@@ -9,8 +9,10 @@ export interface ToolRun extends Partial<Proof> {
 	name: string;
 	input: Record<string, unknown>;
 	ok: boolean;
-	/** For a check: it ran beside a tool call other than `read` or `wait`, so ship kept no proof for it. */
+	/** For a check: it ran beside a tool call other than `read` or `wait`, or beside a `task` while a file was written, so ship kept no proof for it. */
 	beside?: true;
+	/** For a check: a file of its checkout was written while it ran beside a `task` call, so nothing shows which content it read. */
+	written?: true;
 	/** For an edit or write: `markIgnored` found that git ignores every file it names inside a checkout. */
 	ignored?: true;
 	/** For a bash call omp moved to the background: `running` until its job ends, then `ended`; `ok` tells whether it exited 0. */
@@ -56,7 +58,7 @@ interface BranchMessage {
  * such as one from before a resume, keeps its place after the branch calls before it. The branch never holds a call an eval cell made, and on
  * Cursor omp appends a turn's calls to it only once the turn ends, and a turn there runs the whole prompt.
  */
-export function toolRuns(entries: readonly BranchEntry[], proofs?: ReadonlyMap<string, Proof>, live?: ReadonlyMap<string, ToolRun>, beside?: ReadonlySet<string>): ToolRun[] {
+export function toolRuns(entries: readonly BranchEntry[], proofs?: ReadonlyMap<string, Proof>, live?: ReadonlyMap<string, ToolRun>, beside?: ReadonlySet<string>, written?: ReadonlySet<string>): ToolRun[] {
 	const inputs = new Map<string, Record<string, unknown>>();
 	const runs: { at: number; run: ToolRun }[] = [];
 	const held = new Set<string>();
@@ -68,7 +70,7 @@ export function toolRuns(entries: readonly BranchEntry[], proofs?: ReadonlyMap<s
 		// A backgrounded call keeps its place from before its job ended, so an edit made while it ran comes after it.
 		const end = call.background && ends.get(id);
 		const run = end ? { ...call, background: "ended" as const, ok: call.ok && end === "completed" } : call;
-		const marked = beside?.has(id) ? { ...run, beside: true as const } : run;
+		const marked = beside?.has(id) ? { ...run, beside: true as const, ...(written?.has(id) ? { written: true as const } : {}) } : run;
 		runs.push({ at, run: proof === undefined ? marked : { ...marked, ...proof } });
 	};
 	// The latest finish among the branch calls read so far, which a call `live` lacks takes as its own.

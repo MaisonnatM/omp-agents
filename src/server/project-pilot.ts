@@ -246,7 +246,7 @@ export class ProjectPilots {
 		this.check();
 	}
 
-	/** Settles each end whose instance stopped; the server calls it whenever the roster may have changed. */
+	/** Settles each end whose instance stopped, then sends the wakes held for a Pilot that is free now; the server calls it whenever the roster may have changed. */
 	check(): void {
 		for (const [sessionId, ending] of this.#leaving) {
 			const running = this.#deps.instanceOf(sessionId);
@@ -255,6 +255,7 @@ export class ProjectPilots {
 			// Resumed while its end settled: it works on its steps again.
 			if (running === null) this.#stopped(sessionId, ending);
 		}
+		if (this.#pending.size > 0) queueMicrotask(() => this.#flush());
 	}
 
 	/** Session `sessionId` stopped: wakes the Pilots of the steps it leaves undone, and frees those steps unless it only sleeps. */
@@ -277,22 +278,25 @@ export class ProjectPilots {
 			pending.freed.push(...wake.freed);
 			pending.held.push(...wake.held);
 			pending.resumed ||= wake.resumed;
-			return;
-		}
-		if (this.#pending.size === 0) queueMicrotask(() => this.#flush());
-		this.#pending.set(projectId, wake);
+		} else this.#pending.set(projectId, wake);
+		queueMicrotask(() => this.#flush());
 	}
 
-	/** Sends each queued wake to its project's Pilot, logging on the project when the Pilot cannot be told. */
+	/** Sends each queued wake to its project's Pilot, but keeps one whose Pilot is at work or asks you something, so the Pilot reads what is true once it is free. */
 	#flush(): void {
-		const pending = [...this.#pending];
-		this.#pending.clear();
-		for (const [projectId, wake] of pending) void this.#wake(projectId, wake);
+		for (const [projectId, wake] of this.#pending) {
+			const pilot = this.#deps.projects().projects.find(each => each.id === projectId)?.pilot;
+			const host = pilot ? this.#deps.host(pilot.sessionId) : null;
+			if (host && (host.status !== "idle" || host.requests.length > 0)) continue;
+			this.#pending.delete(projectId);
+			void this.#wake(projectId, wake);
+		}
 	}
 
 	/**
 	 * Sends `wake` to project `projectId`'s Pilot, first ending each step session {@link #endOver} finds over, so the wake
-	 * names only those the Pilot must look at. With no step session to check, it sends at once.
+	 * names only those the Pilot must look at. With no step session to check, it sends at once. A stop no longer true, as
+	 * its step is done or a running session holds it, is left out, and a wake with nothing else is not sent.
 	 */
 	async #wake(projectId: string, wake: Wake): Promise<void> {
 		let project = openProjects(this.#deps.projects()).find(each => each.id === projectId);
@@ -306,8 +310,11 @@ export class ProjectPilots {
 		}
 		const pilot = project?.pilot;
 		if (!project || !pilot || pilot.paused) return;
-		const { name } = project;
-		const text = wakeText(project, wake, running, this.#lingering(project, running));
+		const { name, steps } = project;
+		const stillLeft = (id: string) => steps.some(step => step.id === id && !step.done && !(step.sessionId && running.has(step.sessionId)));
+		const current: Wake = { ...wake, freed: wake.freed.filter(stillLeft), held: wake.held.filter(stillLeft) };
+		if (current.done.length + current.freed.length + current.held.length === 0 && !current.resumed) return;
+		const text = wakeText(project, current, running, this.#lingering(project, running));
 		const failed = (err: unknown) => {
 			console.error(`omp-agents: cannot wake the Pilot of ${name}: ${errorText(err)}`);
 			this.#deps.apply({ op: "log", projectId, at: new Date(this.#deps.now()).toISOString(), text: `Could not wake the Pilot, session ${pilot.sessionId}: ${errorText(err)}` });

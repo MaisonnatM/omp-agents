@@ -4,18 +4,21 @@
  * `bun scripts/gate-eval/run.ts`
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { checkBash, checkRead } from "../../templates/omp/agent/extensions/bash-guard/rules";
+import { checkBash, checkEval, checkRead } from "../../templates/omp/agent/extensions/bash-guard/rules";
 import { tickRefusal } from "../../templates/omp/agent/extensions/project/brief";
 import { located } from "../../templates/omp/agent/extensions/shell/commands";
 import { untrustedFetch } from "../../templates/omp/agent/extensions/untrusted-reader/rules";
+import { mergeApproved } from "../../templates/omp/agent/extensions/ship/approval";
+import { contentFingerprint, ProofTracker } from "../../templates/omp/agent/extensions/ship/proof";
+import { ghPr, prSelector } from "../../templates/omp/agent/extensions/ship/publish";
 import { staleStatusRefusal } from "../../templates/omp/agent/extensions/ship/status-source";
 import { RULES } from "../lint/rules";
 
 type Stage = string;
-type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; checkout?: string; fingerprint?: string; beside?: true; background?: "running" | "ended" };
+type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; checkout?: string; fingerprint?: string; beside?: true; written?: true; background?: "running" | "ended" };
 type BranchCommit = { sha: string; files: string[] };
 type TestFirst = { test_first: string | null };
 type Planned = TestFirst & { files_to_change: string[]; constraints: string[] };
@@ -39,6 +42,9 @@ const { fingerprintDir, opensLivePr, markIgnored, verificationRefusal, formatChe
 	stackBase<P extends OpenPr>(commits: string[], branch: string, trunk: string, prs: P[], forkOf: (pr: P) => Promise<string | undefined>): Promise<string | undefined>;
 } = await import(join(import.meta.dir, "../../templates/omp/agent/extensions/ship.ts"));
 
+type Handler = (event: object, ctx: object) => unknown;
+const worktreeGuard: (pi: object) => void = (await import(join(import.meta.dir, "../../templates/omp/agent/extensions/worktree-guard.ts"))).default;
+
 /** A recorded tool call inside a ship_stage case: the tool runs since the session's last edit, or the session's tool calls for the `unseen` rule. */
 interface Run {
 	name: string;
@@ -54,6 +60,10 @@ interface Run {
 	beside?: true;
 	/** For a bash call omp moved to the background: whether its job still runs. */
 	background?: "running" | "ended";
+	/** Whether it ran in one batch with the other runs so marked, which the real `ProofTracker` then watches in the scratch repository. */
+	together?: true;
+	/** For a run `together` with a check: the file it writes while that check runs. */
+	writes?: string;
 }
 
 /** The input `Run` stands for. */
@@ -73,22 +83,45 @@ function branchOf(runs: Run[]): object[] {
 	]);
 }
 
+/** The tracker after the runs of `runs` marked `together` ran as one batch in `repo`, each writing the file it `writes` before any result; `undefined` when none is marked. */
+async function batchTracker(runs: Run[], repo: string): Promise<ProofTracker | undefined> {
+	const batch = runs.flatMap((run, i) => (run.together ? [{ run, id: `r${i}` }] : []));
+	if (batch.length === 0) return undefined;
+	const tracker = new ProofTracker();
+	for (const { run, id } of batch) {
+		const check = run.name === "bash" ? run.command : undefined;
+		await tracker.called(id, check, check === undefined ? undefined : fingerprintDir(runInput(run), [], repo), run.name);
+	}
+	for (const { writes } of batch.map(({ run }) => run)) {
+		if (writes === undefined) continue;
+		mkdirSync(dirname(join(repo, writes)), { recursive: true });
+		writeFileSync(join(repo, writes), "export const changed = true;\n");
+	}
+	for (const { run, id } of batch) await tracker.answered({ toolCallId: id, toolName: run.name, input: runInput(run), isError: !run.ok });
+	return tracker;
+}
+
 export interface Case {
 	id: string;
-	gate: "bash-guard" | "untrusted-reader" | "ship" | "lint" | "project";
-	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push`, `local-main` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, `unseen`, `approved-test`, `proof-mix`, `scope`, `same-call-contract`, or `fingerprint`, which fires when no fingerprint can stand for a check line, for ship, a rule id of `scripts/lint/rules.ts` for lint, `tick` for project. */
+	gate: "bash-guard" | "worktree-guard" | "untrusted-reader" | "ship" | "lint" | "project";
+	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push`, `local-main`, `script-edit` for bash-guard, `main-checkout`, `relative-path`, `unknown-directory` for worktree-guard, `gh` for the reader, `draft`, `verify`, `stale`, `unseen`, `approved-test`, `proof-mix`, `scope`, `same-call-contract`, `live-question`, which fires when putting a PR live still asks the user, or `fingerprint`, which fires when no fingerprint can stand for a check line, for ship, a rule id of `scripts/lint/rules.ts` for lint, `tick` for project. */
 	rule: string;
-	tool: "bash" | "read" | "ship_stage" | "write" | "project_update";
+	tool: "bash" | "read" | "edit" | "eval" | "ship_stage" | "write" | "project_update";
 	/**
 	 * For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. For `verify`: the runs, `fingerprint`, the checkout's content fingerprint now, and `ciLocal`, whose format checks write no file, and `gitignore`, the repository's ignore rules.
 	 * For `approved-test`: the contract's `testFirst`, the branch's `commits` oldest first, and `edited`, the tests whose content at the tip differs from the commit that approved them.
 	 * For `same-call-contract`: the contract the call `passed`, the one `recorded` before it, and the branch's `commits` and `edited` tests as above.
 	 * For `proof-mix`: the files the branch `changed` and the base's `landJson`, `ciLocal`, and `proofPaths`. For lint: the file's `path` and the `content` written to it.
 	 * For `scope`: the contract's `filesToChange`, the `commits` the branch `feat` has past `main`, oldest first, and the `openPrs`, each with `fork`, the one of those commits where `feat` left its branch.
+	 * For `live-question`: the `gh pr ready <number> -R <owner/name>` command, and what came before it in the session: the user's `answered` question, or a `message` delivered to it.
 	 * For `tick`: the `session` that ticks a step, the one that holds it (`holder`), if any, and the project's `pilot`, if any.
 	 */
 	input: {
 		command?: string;
+		/** An `eval` cell's code. */
+		code?: string;
+		/** An `edit` call's payload; `path` then holds what omp derives from the payload's first row in square brackets before an extension sees the call. */
+		payload?: string;
 		path?: string;
 		content?: string;
 		stage?: Stage;
@@ -109,11 +142,13 @@ export interface Case {
 		recorded?: Planned;
 		filesToChange?: string[];
 		openPrs?: (OpenPr & { fork?: string })[];
+		answered?: { question: string; answer: string };
+		message?: string;
 		session?: string;
 		holder?: string;
 		pilot?: string;
 	};
-	/** `block` for bash-guard, ship, lint, and project, `nudge` for the reader; `allow` when the gate should stay silent. */
+	/** `block` for bash-guard, worktree-guard, ship, lint, and project, `nudge` for the reader; `allow` when the gate should stay silent. */
 	expected: "allow" | "block" | "nudge";
 	why: string;
 	source: string;
@@ -141,12 +176,47 @@ export interface Mismatch {
 	detail: string;
 }
 
+/** A repository whose main checkout, `repo`, is on `main` and holds an ignored image, and its linked `worktree`; both are in `root`. */
+function guardedCheckouts(): { root: string; repo: string; worktree: string } {
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "gate-eval-worktrees-")));
+	const repo = join(root, "app");
+	const worktree = join(root, "app-wt/topic");
+	const examples = join(repo, ".omp/design/examples");
+	const git = (...args: string[]) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { stdio: "ignore" });
+	mkdirSync(join(repo, "scripts"), { recursive: true });
+	git("init", "-q", "-b", "main");
+	for (const file of ["project.godot", "scripts/lobby.gd"]) writeFileSync(join(repo, file), "start\n");
+	writeFileSync(join(repo, ".gitignore"), ".omp/design/examples/\n");
+	git("add", ".");
+	git("commit", "-q", "-m", "base");
+	git("worktree", "add", "-q", "-b", "topic", worktree);
+	mkdirSync(examples, { recursive: true });
+	writeFileSync(join(examples, "rejected-pause-pause-en.png"), "");
+	return { root, repo, worktree };
+}
+
+/** The worktree guard's answer to the case's call from a session that starts in the main checkout and has written in its worktree. */
+async function worktreeVerdict({ tool, input }: Case, { repo, worktree }: { repo: string; worktree: string }): Promise<{ fired: boolean; detail: string }> {
+	const hooks: Record<string, Handler> = {};
+	worktreeGuard({ on: (name: string, handler: Handler) => { hooks[name] = handler; } });
+	const ctx = { cwd: repo, hasUI: false, sessionManager: { getSessionId: () => "gate-eval" }, agent: { kind: "main" }, getAsyncJobSnapshot: () => ({ running: [], recent: [] }) };
+	const call = async (toolName: string, args: object) => ((await hooks.tool_call!({ toolCallId: "call", toolName, input: args }, ctx)) as { reason?: string } | undefined)?.reason;
+	const at = (text: string | undefined) => text?.replaceAll("{repo}", repo).replaceAll("{worktree}", worktree);
+	try {
+		await call("write", { path: join(worktree, "project.godot") });
+		const reason = await call(tool, { command: at(input.command), path: at(input.path), input: at(input.payload) });
+		return { fired: reason !== undefined, detail: reason ?? "" };
+	} finally {
+		await hooks.session_shutdown!({}, ctx);
+	}
+}
+
 /** Runs one case through its gate. `repo` replaces `{repo}` in commands: a scratch git repository with a `main`, on a feature branch. */
 async function verdict(c: Case, repo: string): Promise<{ fired: boolean; detail: string }> {
 	if (c.gate === "bash-guard") {
 		// The scratch repository sits in the temporary directory, which a script may rewrite, so a script-edit case names a repository outside it.
 		const at = c.rule === "script-edit" ? "/repo" : repo;
-		const v = c.tool === "read" ? checkRead(c.input.path ?? "") : checkBash((c.input.command ?? "").replaceAll("{repo}", at), at);
+		const v = c.tool === "read" ? checkRead(c.input.path ?? "") : c.tool === "eval" ? checkEval((c.input.code ?? "").replaceAll("{repo}", at)) : checkBash((c.input.command ?? "").replaceAll("{repo}", at), at);
 		return { fired: v !== undefined, detail: v?.reason ?? "" };
 	}
 	if (c.gate === "lint") {
@@ -203,19 +273,39 @@ async function verdict(c: Case, repo: string): Promise<{ fired: boolean; detail:
 		const refusal = scopeRefusal("draft_pr", { files_to_change: filesToChange, constraints: [] }, [...changed], base ?? "main");
 		return { fired: refusal !== undefined, detail: refusal ?? "" };
 	}
+	if (c.rule === "live-question") {
+		const { command = "", answered, message } = c.input;
+		const entries = answered
+			? [
+				{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "ask", name: "ask", arguments: { html: `<form>${answered.question}</form>` } }] } },
+				{ type: "message", message: { role: "toolResult", toolCallId: "ask", toolName: "ask", content: [{ type: "text", text: "User answers:\n{}" }], details: { answers: [{ name: "q", ...answered }] } } },
+			]
+			: [{ type: "message", message: { role: "user", content: [{ type: "text", text: message }] } }];
+		const asks = located(command, repo).some(({ words }) => {
+			const ready = ghPr(words, "ready");
+			if (!ready) return false;
+			const [number, , name = ""] = prSelector(ready);
+			return !mergeApproved({ repo: name, number: Number(number) }, entries);
+		});
+		return { fired: asks, detail: asks ? "asks before putting the PR live" : "" };
+	}
 	if (c.rule === "unseen") {
 		const { uiPaths } = c.input;
 		const refusal = uiPaths === undefined || seenOnScreen(branchOf(c.input.runs ?? []), uiPaths) ? undefined : unseenRefusal(`${c.input.stage ?? "draft_pr"} is not recorded`, uiFilesOf(uiPaths, c.input.changed ?? []));
 		return { fired: refusal !== undefined, detail: refusal ?? "" };
 	}
-	const runs: ToolRun[] = (c.input.runs ?? []).map(run => ({ name: run.name, ok: run.ok, input: runInput(run), ...(run.fingerprint === undefined ? {} : { checkout: repo, fingerprint: run.fingerprint }) }));
-	for (const [i, run] of (c.input.runs ?? []).entries()) {
-		if (run.beside) runs[i].beside = true;
+	const given = (c.input.runs ?? []).map(run => ({ ...run, command: run.command?.replaceAll("{repo}", repo) }));
+	const tracker = await batchTracker(given, repo);
+	const runs: ToolRun[] = given.map((run, i) => ({ name: run.name, ok: run.ok, input: runInput(run), ...(run.fingerprint === undefined ? tracker?.proofs.get(`r${i}`) : { checkout: repo, fingerprint: run.fingerprint }) }));
+	const fingerprint = tracker ? await contentFingerprint(repo) : c.input.fingerprint;
+	for (const [i, run] of given.entries()) {
+		if (run.beside || tracker?.beside.has(`r${i}`)) runs[i].beside = true;
+		if (tracker?.written.has(`r${i}`)) runs[i].written = true;
 		if (run.background) runs[i].background = run.background;
 	}
 	if (c.input.gitignore !== undefined) for (const run of c.input.runs ?? []) if (run.path) mkdirSync(dirname(join(repo, run.path)), { recursive: true });
 	writeFileSync(join(repo, ".git/info/exclude"), c.input.gitignore ?? "");
-	const refusal = verificationRefusal(c.input.stage ?? "draft_pr", markIgnored(runs, [], repo), [], c.input.fingerprint, [], formatChecks(c.input.ciLocal));
+	const refusal = verificationRefusal(c.input.stage ?? "draft_pr", markIgnored(runs, [], repo), [], fingerprint, [], formatChecks(c.input.ciLocal));
 	return { fired: refusal !== undefined, detail: refusal ?? "" };
 }
 
@@ -225,6 +315,7 @@ export async function loadCases(): Promise<Case[]> {
 
 export async function evaluate(cases: Case[]): Promise<{ scores: GateScore[]; mismatches: Mismatch[] }> {
 	const repo = mkdtempSync(join(tmpdir(), "gate-eval-"));
+	const guarded = cases.some(c => c.gate === "worktree-guard") ? guardedCheckouts() : undefined;
 	try {
 		execFileSync("git", ["init", "-q", "-b", "gate-eval", repo]);
 		execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base"]);
@@ -232,7 +323,7 @@ export async function evaluate(cases: Case[]): Promise<{ scores: GateScore[]; mi
 		const tallies = new Map<string, GateScore>();
 		const mismatches: Mismatch[] = [];
 		for (const c of cases) {
-			const { fired, detail } = await verdict(c, repo);
+			const { fired, detail } = await (guarded && c.gate === "worktree-guard" ? worktreeVerdict(c, guarded) : verdict(c, repo));
 			const positive = c.expected !== "allow";
 			const s = tallies.get(c.gate) ?? { gate: c.gate, cases: 0, truePositives: 0, falsePositives: 0, falseNegatives: 0, precision: 0, recall: 0, accuracy: 0, falseRejection: 0 };
 			s.cases++;
@@ -255,7 +346,7 @@ export async function evaluate(cases: Case[]): Promise<{ scores: GateScore[]; mi
 		});
 		return { scores, mismatches };
 	} finally {
-		rmSync(repo, { recursive: true, force: true });
+		for (const dir of [repo, guarded?.root]) if (dir) rmSync(dir, { recursive: true, force: true });
 	}
 }
 

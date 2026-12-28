@@ -2,9 +2,9 @@
  * The `resume_session` tool a dashboard session gets, which re-opens a past session as the sidebar's Resume does, and
  * can hand it a message to work on once it runs, queued behind the turn it runs or delivered into it. A message that
  * interrupts waits while the session has a question open for the user, since a message sent into the turn closes it.
+ * A session that runs on a paired machine gets the message there.
  */
-import type { LiveSession } from "../live-session";
-import type { MessageQueue, PastSession } from "../shared/sessions";
+import type { MessageQueue, PastSession, RosterHost } from "../shared/sessions";
 import { promptAuthor } from "../shared/transcript";
 import type { RpcHostTool } from "../omp/module-types/rpc";
 import { PLAIN_LAUNCH } from "../omp/rpc";
@@ -13,15 +13,25 @@ import type { SessionJoin } from "./start";
 export const RESUME_SESSION_TOOL = "resume_session";
 
 export interface SessionResumesDeps {
-	/** The live session that continues `sessionId`, else that session resumed; rejects when it does not resume. */
+	/** The live session that continues `sessionId`, here or on a paired machine, else that session resumed; rejects when it does not resume or its machine is offline. */
 	reach(sessionId: string): Promise<ReachedSession>;
-	/** The past sessions the sidebar lists. */
+	/** The past sessions the sidebar lists, and the paired machines' live ones. */
 	past(): Pick<PastSession, "sessionId" | "title">[];
 	/** The messages that wait on running session `instanceId`'s turn. */
 	queueOf(instanceId: string): MessageQueue;
 }
 
-type ReachedSession = Pick<LiveSession, "instanceId" | "sessionId" | "row" | "finished" | "prompt" | "promote">;
+/** A session the tool reached: a `LiveSession` of this server, or a paired machine's over the relay. */
+export interface ReachedSession {
+	readonly instanceId: string;
+	readonly sessionId: string;
+	/** The paired machine it runs on, by name; left out for this computer. */
+	readonly machine?: string;
+	row(): Pick<RosterHost, "requests" | "status">;
+	finished(now: number): boolean;
+	prompt(agentId: null, text: string, images: [], delivery: "steer" | "followUp"): Promise<unknown>;
+	promote(agentId: null, text: string): Promise<boolean>;
+}
 
 export class SessionResumes {
 	readonly #deps: SessionResumesDeps;
@@ -61,6 +71,7 @@ export class SessionResumes {
 				"`prompt` is a message the session gets once it runs, as if the user sent it; null sends none.",
 				"A session that is working queues the message until its turn ends; `interrupt: true` delivers it into that turn right after its current tool call, as a message the user types while it works, for a correction or an answer it must not wait for.",
 				"While that session has a question open for the user, an interrupting message waits for the user's answer, then goes into the turn.",
+				"A session that runs on a paired computer, such as the user's Windows PC, gets the message there, by its id or exact title; the call fails, naming that computer, while it is offline.",
 			].join(" "),
 			parameters: {
 				type: "object",
@@ -85,14 +96,15 @@ export class SessionResumes {
 				const holds = prompt !== null && interrupt && requests.length > 0;
 				if (prompt !== null) await live.prompt(null, prompt, [], interrupt && !holds ? "steer" : "followUp");
 				const link = `[the session](#session/${live.sessionId})`;
+				const place = live.machine === undefined ? "in the dashboard" : `on ${live.machine}`;
 				if (holds) {
 					this.#held.add({ live, text: prompt });
 					// The user may have answered while the message was queued.
 					this.check();
 					return `Session ${live.sessionId} has a question open for the user, so your message waits for the answer, then goes into its turn; link it as ${link}.${this.#waitingFor(caller)}`;
 				}
-				if (prompt === null) return `Session ${live.sessionId} runs in the dashboard; link it as ${link}.`;
-				if (!midTurn) return `Session ${live.sessionId} runs in the dashboard and got your message; link it as ${link}.`;
+				if (prompt === null) return `Session ${live.sessionId} runs ${place}; link it as ${link}.`;
+				if (!midTurn) return `Session ${live.sessionId} runs ${place} and got your message; link it as ${link}.`;
 				const read = interrupt ? "right after its current tool call" : "once that turn ends";
 				return `Session ${live.sessionId} is in the middle of a turn, so it reads your message ${read}; link it as ${link}.${this.#waitingFor(caller)}`;
 			},

@@ -29,6 +29,7 @@ import type { RoutinesFile } from "./routines-file";
 import type { ScheduledFile } from "./scheduled-file";
 import { ScheduledRunner } from "./scheduled-runner";
 import type { UsagePoll } from "./usage-poll";
+import { calmAndPluggedIn } from "../calm";
 import { builtInRoutinesFile, mergedNewerHeadsFile, mergesFile } from "../paths";
 import { addBuiltInRoutines, type BuiltInRoutineStore, builtInRoutinesFor } from "./built-in-routines";
 import { tickMergedSteps } from "./merged-steps";
@@ -128,6 +129,7 @@ export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 		now: Date.now,
 		onChange: () => broadcasts.pushList("scheduled"),
 		holdsUnattended: deps.holdsUnattended,
+		isCalm: calmAndPluggedIn,
 	});
 	const autoContinue = new AutoContinue({
 		file: scheduled,

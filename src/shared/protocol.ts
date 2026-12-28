@@ -1,7 +1,6 @@
 /** The messages the dashboard socket carries between the server and the page. */
 import type { Routine, RoutineChange } from "../routines";
 import type { ActivityEvent } from "./activity-event";
-import type { DictationEvent } from "./dictation";
 import type { BackgroundJob } from "./jobs";
 import type { ModelEntry, ModelOption, PlanUsage } from "./models";
 import type { NewerHeadMerge, QueuedMerge } from "./merge-queue";
@@ -112,8 +111,6 @@ export type ServerMsg =
 	| { t: "threads"; list: ThreadSummary[] }
 	/** Every status a program outside the dashboard's terminals reported through `POST /api/program-status`, the latest first, whole, sent when a socket opens and after every change. */
 	| { t: "program-statuses"; list: ProgramRecord[] }
-	/** One step of this page's `dictation-start` with `captureId`, until its `end`. */
-	| { t: "dictation"; captureId: string; event: DictationEvent }
 	/** Answers the page's message tagged `ack` once its handler settled: `error` is why it threw, `null` when it did not. */
 	| { t: "done"; ack: number; error: string | null };
 
@@ -193,12 +190,6 @@ export type ClientMsg =
 	| { t: "review-draft"; change: ReviewDraftEdit }
 	/** Update notices `ids`, mark them seen or read, or clear them. */
 	| { t: "notice"; ids: string[]; op: NoticeOp }
-	/** Open this computer's microphone for a composer, with the settings of directory `cwd`; never replayed, so a reconnect opens none. */
-	| { t: "dictation-start"; captureId: string; cwd: string }
-	/** Stop this socket's capture `captureId`, which ends with what was said. */
-	| { t: "dictation-stop"; captureId: string }
-	/** Close the microphone of this socket's capture `captureId` at once, keeping nothing it heard. */
-	| { t: "dictation-discard"; captureId: string }
 	/** Page load `client`'s activity events, numbered from `first`; only the server holding `server.lock` stores them, and a batch sent again changes nothing. */
 	| { t: "activity"; client: string; first: number; events: ActivityEvent[] };
 

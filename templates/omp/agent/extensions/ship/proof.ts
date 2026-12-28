@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { type BranchEntry, jobEnds, movedToBackground, type Proof, type ToolRun } from "./runs";
 
 /**
@@ -83,14 +83,20 @@ export class ProofTracker {
 	readonly proofs = new Map<string, Proof>();
 	/** The check commands called beside each tool call, so a `ship_stage` call sees the checks whose results it cannot have read. */
 	readonly batches = new CheckBatches();
-	/** The checks that ran beside a tool call not in `HARMLESS`, by tool call id, which keep no proof however their checkout reads. */
+	/** The checks that ran beside a tool call not in `HARMLESS`, by tool call id, and kept no proof. */
 	readonly beside = new Set<string>();
-	/** The tool calls that ran alone, those in `HARMLESS` aside: one beside a check may change files and put them back before the check ends. */
+	/** The checks among `beside` whose checkout a file was written in while they ran beside a `task` call, so they never count. */
+	readonly written = new Set<string>();
+	/** The tool calls that ran alone, `task` calls and those in `HARMLESS` aside: one beside a check may change files and put them back before the check ends. */
 	#solo = new SoloCalls();
+	/** The `task` calls that await their result. */
+	#tasks = new Set<string>();
+	/** The checks a `task` call overlapped, which keep a proof only when no file of their checkout was written while they ran. */
+	#besideTask = new Set<string>();
 	/** The tool calls that run a check, by tool call id, until their result arrives. */
 	#checks = new Set<string>();
 	/** The checkout each check started on and its fingerprint then, by tool call id, until its result arrives. */
-	#starts = new Map<string, Proof>();
+	#starts = new Map<string, Proof & { writes: string }>();
 	/** The checks omp moved to the background that no other call overlapped yet, by tool call id, with their checkout as they started, until their job ends. */
 	#background = new Map<string, Proof>();
 	/** Every call not in `HARMLESS` that omp moved to the background, by tool call id, until its job ends: it may change files and put them back beside a later check. */
@@ -113,38 +119,54 @@ export class ProofTracker {
 
 	/** Records the call `id` of `tool`, and for a check, `check`, its line, and `dir`, the checkout to fingerprint, if ship can name it. */
 	async called(id: string, check?: string, dir?: string, tool = "bash"): Promise<void> {
-		if (!HARMLESS[tool]) {
+		if (tool === "task") {
+			this.#tasks.add(id);
+			for (const running of this.#checks) this.#besideTask.add(running);
+		} else if (!HARMLESS[tool]) {
 			this.#solo.called(id);
-			// This call may change files and put them back before those checks end.
-			this.#background.clear();
 		}
+		// This call may change files and put them back before those checks end.
+		if (!HARMLESS[tool]) this.#background.clear();
 		this.batches.called(id, check);
 		if (check !== undefined) this.#checks.add(id);
+		if (check !== undefined && this.#tasks.size > 0) this.#besideTask.add(id);
 		if (check !== undefined && this.#detached.size > 0) this.#shadowed.add(id);
-		const fingerprint = dir && (await contentFingerprint(dir));
-		if (dir && fingerprint) this.#starts.set(id, { checkout: dir, fingerprint });
+		const content = dir && (await checkoutContent(dir));
+		if (dir && content) this.#starts.set(id, { checkout: dir, fingerprint: content.fingerprint, writes: content.writes });
 	}
 
-	/** Records the result of the call `event` names, and a proof for a check that ran alone, ended passing, and left its checkout as it found it. */
+	/**
+	 * Records the result of the call `event` names, and a proof for a check that ended passing, left its checkout as it found it, and ran alone,
+	 * or beside only `task` calls while no file of its checkout was written.
+	 */
 	async answered(event: { toolCallId: string; toolName: string; input: Record<string, unknown>; isError?: boolean; details?: unknown }): Promise<void> {
+		this.#tasks.delete(event.toolCallId);
+		const besideTask = this.#besideTask.delete(event.toolCallId);
 		const alone = this.#solo.answered(event.toolCallId);
 		this.batches.answered(event.toolCallId);
 		const moved = movedToBackground(event.details);
 		this.live.set(event.toolCallId, { name: event.toolName, input: event.input, ok: event.isError !== true, ...(moved ? { background: "running" as const } : {}) });
 		const start = this.#starts.get(event.toolCallId);
 		this.#starts.delete(event.toolCallId);
-		if (this.#checks.delete(event.toolCallId) && !alone) this.beside.add(event.toolCallId);
+		const check = this.#checks.delete(event.toolCallId);
 		if (moved && !HARMLESS[event.toolName]) this.#detached.add(event.toolCallId);
 		const shadowed = this.#shadowed.delete(event.toolCallId);
-		if (start && alone && moved && !shadowed) this.#background.set(event.toolCallId, start);
-		// A check that overlapped another tool call, whose content changed while it ran, such as one that formats files, keeps no proof; one that still runs in the background waits for `settle`.
-		if (start && alone && finishedPassing(event) && (await contentFingerprint(start.checkout)) === start.fingerprint) this.proofs.set(event.toolCallId, start);
+		if (start && alone && moved && !shadowed && !besideTask) this.#background.set(event.toolCallId, start);
+		// A check whose content changed while it ran, such as one that formats files, keeps no proof; one that still runs in the background waits for `settle`.
+		if (start && alone && finishedPassing(event)) {
+			const end = await checkoutContent(start.checkout);
+			if (besideTask && end?.writes !== start.writes) this.written.add(event.toolCallId);
+			else if (end?.fingerprint === start.fingerprint) this.proofs.set(event.toolCallId, { checkout: start.checkout, fingerprint: start.fingerprint });
+		}
+		if (check && (!alone || (besideTask && !this.proofs.has(event.toolCallId)))) this.beside.add(event.toolCallId);
 	}
 
 	/** Records the end of a prompt's run, after which no call awaits its result, even one interrupted before it returned one. */
 	ended(): void {
 		this.batches.ended();
 		this.#solo.ended();
+		this.#tasks.clear();
+		this.#besideTask.clear();
 		this.#checks.clear();
 		this.#shadowed.clear();
 	}
@@ -173,6 +195,11 @@ export async function contentFingerprint(dir: string): Promise<string | undefine
 /** `contentFingerprint` with what it hashed: each file's kind and hash by its path from `dir`, so two contents name the files that differ. */
 export interface CheckoutContent {
 	fingerprint: string;
+	/**
+	 * A hash of each file's inode and change time, which a write moves even when it puts the same bytes back, and of the change time of each
+	 * folder holding one, which a file created then deleted moves; `dir` itself is left out, since checks write their caches there.
+	 */
+	writes: string;
 	files: ReadonlyMap<string, string>;
 }
 
@@ -198,10 +225,12 @@ async function readContent(dir: string): Promise<CheckoutContent | undefined> {
 		return undefined;
 	}
 	const fingerprint = new Bun.CryptoHasher("sha1");
+	const writes = new Bun.CryptoHasher("sha1");
 	// Each part ends in a NUL, which no path holds, and each hash has a fixed length, so two different checkouts never feed the same bytes.
 	fingerprint.update(`${dir}\0`);
 	const paths = new Set(listed.split("\0").filter(Boolean));
 	const files = new Map<string, string>();
+	const folders = new Set(["."]);
 	for (const path of [...paths].sort()) {
 		const full = resolve(root, path);
 		const stat = lstatSync(full, { throwIfNoEntry: false });
@@ -232,6 +261,11 @@ async function readContent(dir: string): Promise<CheckoutContent | undefined> {
 		const hash = new Bun.CryptoHasher("sha1").update(content).digest("hex");
 		files.set(path, `${kind} ${hash}`);
 		fingerprint.update(`${kind}\0${path}\0${hash}\0`);
+		writes.update(`${stat.ino} ${stat.ctimeMs}\0`);
+		const folder = dirname(path);
+		if (folders.has(folder)) continue;
+		folders.add(folder);
+		writes.update(`${lstatSync(resolve(root, folder)).ctimeMs}\0`);
 	}
-	return { fingerprint: fingerprint.digest("hex"), files };
+	return { fingerprint: fingerprint.digest("hex"), writes: writes.digest("hex"), files };
 }

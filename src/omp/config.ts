@@ -200,14 +200,3 @@ export async function shareTerminalSessions(access: TerminalAccess): Promise<voi
 		await settings.flush();
 	});
 }
-
-/** Stages only the global `stt.enabled` as on and flushes through omp's locked global config writer; already on writes nothing. */
-export async function enableDictation(): Promise<void> {
-	await configWrites.run(async () => {
-		const settings = await loadGlobalForWrite(homedir());
-		const global = settings.getGlobalSettings();
-		if (isObject(global.stt) && global.stt.enabled === true) return;
-		setting("stt.enabled").set(settings, true);
-		await settings.flush();
-	});
-}

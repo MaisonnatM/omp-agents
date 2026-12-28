@@ -2,10 +2,11 @@
 import type { PlanUsage } from "../src/shared/models";
 import { RESET_MARGIN_MS, resetName } from "../src/shared/scheduled";
 
-/** A time to send at: a plan window's reset, named by `reset`, or one picked by hand, with `reset` `null`. */
+/** A time to send at: a plan window's reset, named by `reset`, or one picked by hand, with `reset` `null`; `calm` waits from then on until the computer is calm and plugged in. */
 export interface ScheduleWhen {
 	at: number;
 	reset: string | null;
+	calm?: true;
 }
 
 /**

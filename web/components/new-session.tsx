@@ -30,7 +30,6 @@ import { useCompletion } from "./completion-popup";
 import { blockedShortcut, ComposerEditor, ComposerNote, EmptyConversation } from "./composer";
 import { BranchPicker, targetOf } from "./git";
 import { ATTACH_ACCEPT, AttachButton, usePromptAttachments } from "./prompt-attachments";
-import { DictationButton, DictationRow, useDictation } from "./composer-dictation";
 import { MentionListsContext, OpenProjectsContext, useDashboardActions } from "./dashboard-context";
 import { ERROR_TEXT, FormDialog, FormDialogHeader } from "./form-dialog";
 import { PrivateFacts } from "./new-session-modes";
@@ -112,7 +111,7 @@ export function NewSessionDialog({ target, defaultWorkspace, workspaces, failed,
 	const { send, start, openNewSession, closeNewSession } = useDashboardActions();
 	const scheduleSend = useScheduleSend();
 	const cwd = target.cwd ?? defaultWorkspace;
-	const { projectId, stepIds } = target;
+	const { projectId } = target;
 	return (
 		<NewSession
 			cwd={cwd}
@@ -126,12 +125,12 @@ export function NewSessionDialog({ target, defaultWorkspace, workspaces, failed,
 			machine={target.machine}
 			// The start carries the text, which a failure puts back in the draft as the dialog opens again.
 			onStart={(op, on) => {
-				start({ kind: "new", cwd: on?.cwd ?? cwd, machine: on?.machine ?? null, ...op, projectId, stepIds });
+				start({ kind: "new", cwd: on?.cwd ?? cwd, machine: on?.machine ?? null, ...op, projectId, stepIds: [] });
 				clearDraft(NEW_DRAFT_KEY);
 				closeNewSession();
 			}}
 			onSchedule={async (op, when) => {
-				await scheduleSend({ kind: "start", request: newSessionRequest(cwd, op.prompt, { ...op, projectId, stepIds }) }, when);
+				await scheduleSend({ kind: "start", request: newSessionRequest(cwd, op.prompt, { ...op, projectId }) }, when);
 				clearDraft(NEW_DRAFT_KEY);
 				closeNewSession();
 			}}
@@ -210,11 +209,7 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 	const privacy = linked ? null : <PrivatePill on={isPrivate} onToggle={() => setPrivate(on => !on)} disabled={starting} />;
 	const projectPill = project === null || !onDropProject ? null : <ProjectPill name={project} onDrop={onDropProject} disabled={starting} />;
 	const completion = useCompletion({ editorRef, draft, setDraft, completions, onComplete, composer: { sessionId: null, changed: [], categories: null } });
-	const { send } = useDashboardActions();
-	// A composer that keeps no draft, as a scheduled start's, has nowhere to put text that lands after it closes.
-	const dictation = useDictation({ composer: draftKey !== null && !starting && place.dictates ? { draftKey, cwd } : null, text: draft, editorRef, send, connected });
 	const onComposerKey = useShortcuts({
-		dictate: dictation.toggle,
 		attachFiles: () => {
 			if (starting || scheduled || !pickFiles.current) return false;
 			pickFiles.current();
@@ -248,7 +243,6 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 	});
 	const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
 		if (completion.onMenuKeyDown(event)) return;
-		dictation.onKeyDown(event);
 		onComposerKey(event);
 		// On the scheduled page Esc leaves the text box; in the dialog it closes the dialog.
 		if (scheduled && !event.defaultPrevented && event.key === "Escape") {
@@ -336,14 +330,11 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 								{/* A scheduled start's clock moves its time, as its empty state says. */}
 								{scheduled && sendLater("clock")}
 								{!scheduled && <AttachButton onClick={() => openFilePicker()} disabled={starting} />}
-								{place.dictates && <DictationButton dictation={dictation} />}
 								{/* Scheduling is a second way to send, so it sits beside Send as its menu rather than among the tools; a scheduled start runs on this computer. */}
 								{plain && place.schedulable && sendLater("chevron")}
 							</>
 						)}
 						disabled={starting || !connected}
-						locked={dictation.locked}
-						beforeEditor={<DictationRow dictation={dictation} />}
 						sendLabel={scheduled ? "Save" : "Start session"}
 						sending={starting || save.pending}
 						editorProps={{

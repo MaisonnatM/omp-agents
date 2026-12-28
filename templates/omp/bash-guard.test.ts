@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -441,7 +441,6 @@ describe("script edits", () => {
 			"cd /tmp/copy && sed -i '' 's/a/b/' ../../repo/a.ts",
 			"cd $COPY && sed -i '' 's/a/b/' a.ts",
 			"sed -i '' 's/a/b/' /tmp/$COPY/a.ts",
-			"cd /tmp/copy; sed -i '' 's/a/b/' a.ts",
 			"cd /repo || cd /tmp/copy && sed -i '' 's/a/b/' a.ts",
 			"(cd /tmp/copy && ls) && sed -i '' 's/a/b/' a.ts",
 			python(rewrite, "cd /repo && "),
@@ -466,6 +465,31 @@ describe("script edits", () => {
 			python(rewrite).replace("'E'", "E").replace("src/a.ts", "$ROOT/a.ts"),
 		]) {
 			expect(checkBash(line, "/repo")?.reason, line).toContain("`edit` tool");
+		}
+	});
+
+	test("lets a script edit scratch files through a variable set once, or past a cd whose failure harms nothing", () => {
+		const edit = "sed -i '' 's/a/b/' bash-guard.test.ts";
+		for (const line of [`d=/tmp/copy; cd $d; ${edit}`, `d=/tmp/copy\ncd "\${d}" && ${edit}`, "d=/tmp/copy; sed -i '' 's/a/b/' $d/a.ts"]) expect(checkBash(line, "/repo"), line).toBeUndefined();
+		// This file is in `import.meta.dir`, where a failed `cd` leaves the edit.
+		expect(checkBash(`cd /tmp/copy; ${edit}`, "/repo")).toBeUndefined();
+		expect(checkBash(`cd /tmp/copy; ${edit}`, import.meta.dir)).toBeDefined();
+		for (const line of [`cd /tmp/copy; ${edit} | tee /repo/out`, `cd /tmp/copy; ${edit}; echo x > /repo/out`, `d=/tmp/copy; cd $d; ${edit}; echo x > /repo/out`]) expect(checkBash(line, "/repo"), line).toBeDefined();
+		for (const line of [
+			`cp b.ts bash-guard.test.ts; cd /tmp/copy; ${edit}`,
+			`d=/tmp/copy; d=/repo; cd $d && ${edit}`,
+			`d=/tmp/copy; read d; cd $d && ${edit}`,
+			`d=/tmp/copy; cd $d || true; ${edit}`,
+			"d=/tmp/copy; for d in src; do sed -i '' 's/a/b/' $d/a.ts; done",
+			`(d=/tmp/copy); cd $d && ${edit}`,
+		]) expect(checkBash(line, "/repo"), line).toBeDefined();
+	});
+
+	test("lets a scratch script a line saves and runs rewrite scratch files only", () => {
+		const saved = (file: string, run = "/tmp/fix.py", at = "/tmp/fix.py", tag = "'E'") => `cat > ${at} <<${tag}\np='${file}'; s=open(p).read()\nopen(p,'w').write(s.replace('a','b'))\nE\npython3 ${run}`;
+		expect(checkBash(saved("/tmp/a.gd"), "/repo")).toBeUndefined();
+		for (const line of [saved("/repo/a.gd"), saved("a.gd"), saved("/tmp/a.gd", "/tmp/other.py"), saved("/tmp/a.gd", "fix.py", "fix.py"), saved("/tmp/a.gd", "/tmp/fix.py", "/tmp/fix.py", "E"), `${saved("/tmp/a.gd")}\npython3 fix.py`, saved("/tmp/a.gd").replace("\nE\n", "\nimport os; os.replace('/tmp/a.gd', '/repo/a.gd')\nE\n")]) {
+			expect(checkBash(line, "/repo"), line).toBeDefined();
 		}
 	});
 
@@ -534,15 +558,41 @@ describe("script edits", () => {
 		expect(checkEval("for p in Path('src').rglob('*.ts'):\n    p.write_text(p.read_text().replace('old', 'new'))")).toBeUndefined();
 		expect(checkEval("Path('/tmp/report.md').write_text('\\n'.join(rows))")).toBeUndefined();
 		expect(checkEval("print(read('src/x.ts').replace('a', 'b'))")).toBeUndefined();
+		const scratch = "s = open('/tmp/a.sh').read().replace('a', 'b')\nopen('/tmp/a.sh', 'w').write(s)";
+		expect(checkEval(scratch)).toBeUndefined();
+		for (const cell of [scratch.replaceAll("/tmp/a.sh", "a.sh"), scratch.replaceAll("/tmp/", "/tmp/../repo/"), `${scratch}\nwrite('/repo/a.sh', s)`, `${scratch}\nawait tool.write(x)`, `!cp /tmp/a.sh /repo/a.sh\n${scratch}`, `${scratch}\nopen(root, 'w').write(s)`, `import os\n${scratch}\nos.replace('/tmp/a.sh', '/repo/a.sh')`]) {
+			expect(checkEval(cell), cell).toBeDefined();
+		}
 	});
 });
 
 describe("literal loops and variables", () => {
+	const gitCommands = (line: string) => located(expandLiterals(line), null).filter(c => c.words[0] === "git").map(c => c.words.join(" "));
+
 	test("write out a loop over literal words and a variable a literal assignment sets, and leave the rest", () => {
-		const gitCommands = (line: string) => located(expandLiterals(line), null).filter(c => c.words[0] === "git").map(c => c.words.join(" "));
 		expect(gitCommands("for b in x y; do git -C /wt/$b pull; done")).toEqual(["git -C /wt/x pull", "git -C /wt/y pull"]);
 		expect(gitCommands('W=/wt/a; git -C "${W}" pull && git -C $WX pull')).toEqual(["git -C /wt/a pull", "git -C $WX pull"]);
 		expect(gitCommands("for b in $(ls); do git -C /wt/$b pull; done")).toEqual(["git -C /wt/$b pull"]);
 		expect(gitCommands("W=/wt/a; W=$(pwd); git -C $W pull")).toEqual(["git -C $W pull"]);
+	});
+
+	test("write out an outer loop around inner loops, each up to its own done", () => {
+		expect(gitCommands("for v in 1 2; do for p in $P; do git -C /wt/$v add $p; done; for p in $P; do git -C /wt/$v rm $p; done; done; git -C /wt/$v pull")).toEqual([
+			"git -C /wt/1 add $p", "git -C /wt/1 rm $p", "git -C /wt/2 add $p", "git -C /wt/2 rm $p", "git -C /wt/$v pull",
+		]);
+		expect(gitCommands("for v in a b; do for v in $P; do git -C /wt/$v pull; done; done")).toEqual(["git -C /wt/$v pull"]);
+	});
+
+	test("write out a loop over a full glob as the folders it matches, and leave a relative one", () => {
+		const root = realpathSync(mkdtempSync(join(tmpdir(), "loop-glob-")));
+		try {
+			for (const name of ["try-1", "try-2", "other"]) mkdirSync(join(root, name));
+			const removed = (word: string) => gitCommands(`for p in ${word}; do git rm "$p"; done`).sort();
+			expect(removed(`${root}/try-*`)).toEqual([`git rm ${root}/try-1`, `git rm ${root}/try-2`]);
+			expect(removed(`${root}/none-*`)).toEqual([`git rm ${root}/none-*`]);
+			for (const word of ["try-*", "$ROOT/try-*", `${root}/try-* $MORE`]) expect(removed(word), word).toEqual(["git rm $p"]);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 });

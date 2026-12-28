@@ -107,9 +107,9 @@ test("a letter key that types no ASCII letter matches by its physical key, an AS
 	expect(pressOn(true, "÷", "Slash", { meta: true, alt: true })).toEqual(["model"]);
 });
 
-test("Cmd+Enter steers now, Enter queues when running, Cmd+. stops the turn, Option+M dictates, and Cmd+/ attaches files", () => {
-	// Settings, an open routine, and an open project each take Cmd+Enter on their own page.
-	const commandEnter: ShortcutId[] = ["steer", "deliverSteer", "saveEdit", "routinesRunNow", "projectsStartSession"];
+test("Cmd+Enter steers now, Enter queues when running, Cmd+. stops the turn, and Cmd+/ attaches files", () => {
+	// Settings and an open routine each take Cmd+Enter on their own page.
+	const commandEnter: ShortcutId[] = ["steer", "deliverSteer", "saveEdit", "routinesRunNow"];
 	expect(press("Enter", "Enter", { ctrl: true })).toEqual(commandEnter);
 	expect(press("Enter", "Enter", { meta: true })).toEqual([]);
 	expect(pressOn(true, "Enter", "Enter", { meta: true })).toEqual(commandEnter);
@@ -124,8 +124,8 @@ test("Cmd+Enter steers now, Enter queues when running, Cmd+. stops the turn, Opt
 		expect(pressOn(mac, "/", "Slash", mod)).toEqual(["attachFiles"]);
 		expect(pressOn(mac, "M", "KeyM", { ...mod, shift: true })).toEqual([]);
 	}
-	expect(press("m", "KeyM", { alt: true })).toEqual(["dictate"]);
-	expect(pressOn(true, "µ", "KeyM", { alt: true })).toEqual(["dictate"]);
+	expect(press("m", "KeyM", { alt: true })).toEqual([]);
+	expect(pressOn(true, "µ", "KeyM", { alt: true })).toEqual([]);
 });
 
 test("a key matches only its intended scope, with no Esc interrupt, and Cmd+/ attaches files only from the composer", () => {

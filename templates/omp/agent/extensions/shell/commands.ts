@@ -1,3 +1,4 @@
+import { globSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
@@ -189,29 +190,74 @@ export function parse(line: string): Parsed[] {
 const LITERAL = /^[\w@%+=:,./~-]+$/;
 
 /** `text` with each `$name` and `${name}` replaced by `value`. */
-function substitute(text: string, name: string, value: string): string {
+export function substitute(text: string, name: string, value: string): string {
 	return text.replace(new RegExp(`\\$(?:\\{${name}\\}|${name}(?!\\w))`, "g"), () => value);
 }
 
 /** A `NAME=value` assignment of a literal value at the start of a command. */
 const ASSIGNMENT = /(^|[;&|(\n]\s*|\b(?:do|then|else)\s+)([A-Za-z_]\w*)=([\w@%+=:,./~-]+)(?=$|[\s;&|)])/g;
 
+/** A full path with `*` globs and nothing else bash expands, `~/` aside. */
+const GLOB = /^~?\/(?!.*\*\*)[\w@%+=:,./*-]+$/;
+/** The most paths a loop's glob is written out to. */
+const GLOB_LIMIT = 100;
+
+/** The values a word of a loop's list gives: the word when literal, the paths a full glob matches now, or the glob itself when it matches none, as bash leaves it; `undefined` for any other word. */
+function loopValues(word: string): string[] | undefined {
+	if (LITERAL.test(word)) return [word];
+	if (!GLOB.test(word)) return undefined;
+	try {
+		const paths = globSync(word.replace(/^~/, process.env.HOME ?? homedir()));
+		if (paths.length === 0) return [word];
+		return paths.length <= GLOB_LIMIT && paths.every(path => LITERAL.test(path)) ? paths : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** The start of a loop, up to its `do`: its variable and its list. */
+const LOOP = /\bfor\s+([A-Za-z_]\w*)\s+in\s+([^;\n]*?)\s*[;\n]\s*do\b/g;
+/** The longest line loops are written out to; past it the rest stay loops. */
+const UNROLLED_LIMIT = 100_000;
+
+/** The body of a loop at the start of `text`, up to the `done` that closes it rather than a nested loop's. */
+function loopBody(text: string): string | undefined {
+	let depth = 1;
+	for (const { index, 1: word } of text.matchAll(/(?<=[;&\n]\s*)(do|done)\b/g)) {
+		depth += word === "do" ? 1 : -1;
+		if (depth === 0) return text.slice(0, index);
+	}
+}
+
+/** `line` with each loop whose list `loopValues` reads written out once per value, outer loops first; a loop that a nested one of the same variable would confuse stays. */
+function unrolled(line: string): string {
+	let out = line;
+	for (let from = 0; out.length < UNROLLED_LIMIT; ) {
+		LOOP.lastIndex = from;
+		const match = LOOP.exec(out);
+		if (!match) break;
+		const [head, name = "", list = ""] = match;
+		const start = match.index + head.length;
+		const body = loopBody(out.slice(start));
+		const values = list.trim().split(/\s+/).map(loopValues);
+		if (body === undefined || values.includes(undefined) || new RegExp(`\\bfor\\s+${name}\\s+in\\b`).test(body)) {
+			from = start;
+			continue;
+		}
+		const copies = values.flatMap(paths => (paths ?? []).map(value => substitute(body, name, value))).join("; ");
+		out = out.slice(0, match.index) + copies + out.slice(start + body.length + "done".length);
+		from = match.index;
+	}
+	return out;
+}
+
 /**
- * `line` with each `for NAME in WORDS; do BODY; done` over literal words written out once per word, and each `$NAME` that a
- * literal `NAME=value` assigns before it replaced by that value, so `for b in x y; do cd ~/wt/$b && git pull; done` and
- * `W=~/wt/x; git -C $W pull` name their directories.
+ * `line` with each `for NAME in WORDS; do BODY; done` over literal words or full globs written out once per value, and each
+ * `$NAME` that a literal `NAME=value` assigns before it replaced by that value, so `for b in x y; do cd ~/wt/$b && git pull; done`
+ * and `W=~/wt/x; git -C $W pull` name their directories.
  */
 export function expandLiterals(line: string): string {
-	let out = line;
-	// Each pass unrolls the innermost loops a lazy match reaches; nested ones take another pass.
-	for (let pass = 0; pass < 4; pass++) {
-		const next = out.replace(/\bfor\s+([A-Za-z_]\w*)\s+in\s+([^;\n]*?)\s*[;\n]\s*do\b([\s\S]*?)\bdone\b/g, (whole, name: string, list: string, body: string) => {
-			const values = list.trim().split(/\s+/);
-			return values.every(value => LITERAL.test(value)) ? values.map(value => substitute(body, name, value)).join("; ") : whole;
-		});
-		if (next === out) break;
-		out = next;
-	}
+	let out = unrolled(line);
 	for (let from = 0; ; ) {
 		ASSIGNMENT.lastIndex = from;
 		const match = ASSIGNMENT.exec(out);

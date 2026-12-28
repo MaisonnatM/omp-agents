@@ -292,15 +292,17 @@ export const commandLine = (command: string) => command.split("\n")[0].slice(0, 
  * content now, whatever ran after it, so a bash or eval command or a subagent that changed the checkout voids it and an edit put back keeps it;
  * one without, such as a check run beside an edit, counts only when no call after it may have changed files, a bash call that
  * `mayWriteUnseen` included, since nothing shows what such a call wrote; a run of `formats`, the format checks `.omp/ci-local.json` maps, writes none.
+ * One beside which a subagent ran while a file of its checkout was written never counts.
  */
 export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted: string[] = [], formats: string[] = []): string | undefined {
 	const { check, edit, unseen } = lastCheck(runs, declared, formats);
-	if (check && (check.fingerprint === undefined ? !edit && !unseen : check.fingerprint === fingerprint)) return undefined;
+	if (check && !check.written && (check.fingerprint === undefined ? !edit && !unseen : check.fingerprint === fingerprint)) return undefined;
 	const counted = targeted.filter(command => commands(command).some(words => isCheckCommand(words, declared)));
 	const checks = counted.length > 0
 		? `, ${list(counted)} from ${TARGETED_CHECKS} for the files the branch changes,`
 		: declared.length > 0 ? `, such as ${declared.map(words => `\`${words.join(" ")}\``).join(", ")} from .omp/land.json,` : "";
 	const again = `Run the repository's checks${checks}${check ? " again" : ""} in this session with bash and without async, fix what fails, then record ${stage} again and quote each check's result line in your report.`;
+	if (check?.written && !edit) return `${stage} is not recorded: a file was written while \`${commandLine(String(check.input.command))}\` ran beside a \`task\` call, so nothing shows which content it checked. ${again}`;
 	if (check && !edit && check.fingerprint === undefined && unseen) {
 		const passed = `\`${commandLine(String(check.input.command))}\` passed`;
 		if (check.beside) return `${stage} is not recorded: ${passed} beside another tool call, so ship holds no fingerprint of its checkout, and a \`${unseen.name}\` call after it may have changed files. ${again} Run each check alone in its own bash call so ship can fingerprint its checkout.`;
@@ -448,19 +450,22 @@ function keptExit(line: string, end: number): number | undefined {
  * Whether a failure of the command ending at `end` of `line`, a bash command line, fails the whole line: the separators after it decide.
  * `&&` keeps it; a pipe right after it hides it unless `pipefail` is set; `;` or a new line hides it unless `set -e` is set and no `&&` came
  * before, since `set -e` skips a failure inside an `&&` chain; `||` and `&` always hide it. A separator inside a quoted string, such as a new
- * line in a commit message, or inside a later parenthesized group, such as `&& (a & b & wait)`, whose own exit code is one command's, is none,
- * unless a comment, a backslash, or a heredoc follows, where a quote or parenthesis may open nothing. An exit code `keptExit` finds kept and
- * returned at the end decides the line as if the line ended where it is kept.
+ * line in a commit message, or inside a later parenthesized group, such as `&& (a & b & wait)`, whose own exit code is one command's, or a
+ * later `&& { a; b; }` group, which runs only once the command passed, is none, unless a comment, a backslash, or a heredoc follows, where a
+ * quote, a parenthesis, or a brace may open nothing. `pipefail` and `set -e` count only when set before the command ends. An exit code
+ * `keptExit` finds kept and returned at the end decides the line as if the line ended where it is kept.
  */
 export function decidesExit(line: string, end: number): boolean {
 	const kept = keptExit(line, end);
 	if (kept !== undefined) return decidesExit(line.slice(0, kept), end);
-	const pipefail = /\bpipefail\b/.test(line);
-	const errexit = /\bset\s+(?:-[a-zA-Z]*e|-o\s+errexit\b)/.test(line);
+	const before = line.slice(0, end);
+	const pipefail = /\bpipefail\b/.test(before);
+	const errexit = /\bset\s+(?:-[a-zA-Z]*e|-o\s+errexit\b)/.test(before);
 	let rest = line.slice(end);
 	if (!/[#\\]|<</.test(rest)) {
 		rest = rest.replace(/'[^']*'|"[^"]*"/g, "''");
 		for (let grouped = rest; (grouped = rest.replace(/\([^()]*\)/g, "()")) !== rest; ) rest = grouped;
+		rest = rest.replace(/&&\s*\{\s[^{}]*[;\n]\s*\}(?=\s*(?:$|[;&|\n]))/g, "&& group");
 	}
 	let chained = false;
 	let piped = false;

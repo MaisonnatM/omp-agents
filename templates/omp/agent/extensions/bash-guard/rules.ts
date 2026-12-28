@@ -5,8 +5,9 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, posix, resolve, sep } from "node:path";
 import { configAt, parseRefspec } from "../land/gate";
-import { expandLiterals, located, type Parsed, parse, positionals, program, split, within } from "../shell/commands";
+import { expandLiterals, located, type Parsed, parse, positionals, program, split, substitute, within } from "../shell/commands";
 import { commandLine } from "../shell/winproc";
+import { pythonWrites } from "./python";
 
 /** Why a call may not run; `ask` holds the question when the user may still allow it. */
 export interface Verdict {
@@ -29,7 +30,8 @@ export function checkBash(line: string, cwd: string | null): Verdict | undefined
 
 /** The verdict on an `eval` cell's `code`, or `undefined` when it may run. */
 export function checkEval(code: string): Verdict | undefined {
-	return scriptRewrite(code);
+	const verdict = scriptRewrite(code);
+	return verdict && cellWritesOnlyScratch(code) ? undefined : verdict;
 }
 
 /** The verdict on a `read` tool call of `path`, or `undefined` when it may run. */
@@ -561,13 +563,16 @@ function outsideRepos(path: string): boolean {
 	return holds(code, path) && holds(landing(code), landing(path));
 }
 
+/** Whether `line` holds a redirect or a pipe outside quotes, which could write a file the rest of the line does not name. */
+const redirects = (line: string): boolean => /[|>]/.test(line.replace(/'[^']*'|"[^"]*"/g, ""));
+
 /** Whether a script in `line` may rewrite `file`, named from `dir`, in place: a scratch file, or one `outsideRepos` when the script is `plain`, known to write only that file, and `line` holds no `..`, which could climb out of a symlinked folder unseen, and no redirect or pipe outside quotes, which could write another; one that an unknown `dir`, a variable, a glob, `~user`, or a symlink out of those directories decides is not. */
 function mayRewrite(line: string, plain: boolean, dir: string | null, file: string): boolean {
 	// `within` gives Windows paths with backslashes; on other systems one in a path is an escape or part of a name.
 	const path = file === "/dev/null" ? file : (within(dir, file)?.replaceAll(sep, "/") ?? null);
 	if (path === null || /[$`*?[{\\]|\/~/.test(path)) return false;
 	const named = posix.normalize(path);
-	return (inScratch(named) && inScratch(landing(named))) || (plain && !line.includes("..") && !/[|>]/.test(line.replace(/'[^']*'|"[^"]*"/g, "")) && outsideRepos(named));
+	return (inScratch(named) && inScratch(landing(named))) || (plain && !line.includes("..") && !redirects(line) && outsideRepos(named));
 }
 
 /** Whether the command after `before`, the first commands of `line`, surely runs where `located` says: a `cd` that failed, sat in a subshell, or ran only on another's failure would leave it elsewhere, so past a `cd` only an `&&` chain counts. */
@@ -576,11 +581,52 @@ function surelyPlaced(line: string, before: Parsed[]): boolean {
 	return before.every(({ words, end }) => line.startsWith("&&", end) && !words.some(word => word === "!" || word.startsWith("#")));
 }
 
+/** Whether an in-place edit of `files` harms nothing when the one `cd` before it, alone, fails: none of them is in `cwd`, where the edit would then run, and nothing on `line` redirects or pipes elsewhere. */
+function absentWithoutCd(line: string, before: Parsed[], cwd: string | null, files: string[]): boolean {
+	const [cd] = before;
+	if (redirects(line) || before.length !== 1 || cd?.words.length !== 2 || cd.words[0] !== "cd" || !/[;\n]/.test(line[cd.end] ?? "")) return false;
+	return files.every(file => {
+		const fallback = within(cwd, file);
+		return fallback !== null && !existsSync(fallback);
+	});
+}
+
+/** The assignments of literal values a line starts with, as in `d=/tmp/x; cd $d`. */
+const FIRST_SETS = /^\s*(?:[A-Za-z_]\w*=[\w@%+=:,./~-]+[ \t]*(?:;|&&|\n)\s*)+/;
+
+/** `line` with the variables its first commands set to a literal written out in the rest; `line` itself when the rest names one without a `$`, as `read d` and `for d in` do to set it again. */
+function withFirstSets(line: string): string {
+	const lead = line.match(FIRST_SETS)?.[0];
+	if (lead === undefined) return line;
+	const sets = [...lead.matchAll(/([A-Za-z_]\w*)=([\w@%+=:,./~-]+)/g)].map(([, name = "", value = ""]) => ({ name, value }));
+	let rest = line.slice(lead.length);
+	if (new Set(sets.map(({ name }) => name)).size < sets.length || sets.some(({ name }) => new RegExp(`(?<!\\$|\\$\\{|\\w)${name}\\b`).test(rest))) return line;
+	for (const { name, value } of sets) rest = substitute(rest, name, value);
+	return rest;
+}
+
+/** A line that saves a script through a quoted heredoc, then only runs a Python file: the file saved, the tag's quote, the tag, the script, and the file run. */
+const SAVED_PYTHON = /^cat\s*>\s*([\w@%+=:,./-]+)\s*<<\s*(['"])(\w+)\2[ \t]*\n([\s\S]*?)\n\3\n\s*(?:[\w./-]*\/)?python3?(?:\.\d+)?\s+([\w@%+=:,./-]+)$/;
+
+/** Whether an eval cell is Python whose every write goes to a scratch file it names in full; the kernel's own `write` and `tool`, a `!` or `%` line, and `os.replace` write unseen. */
+function cellWritesOnlyScratch(code: string): boolean {
+	if (/^\s*[!%]|(?<![.\w])write\s*\(|\b(?:tool|Bun|os)\b/m.test(code)) return false;
+	const written = pythonWrites(code);
+	return written !== undefined && written.length > 0 && written.every(path => mayRewrite(code, false, null, path));
+}
+
 /** A line that hands Python one script through a heredoc: what comes before the program, the tag's quote, the tag, the script, and what follows. */
 const PYTHON_HEREDOC = /^([^\n]*?)(?<=^|\s)(?:[\w./-]*\/)?python3?(?:\.\d+)?(?:\s+-)?\s*<<\s*(['"]?)(\w+)\2[ \t]*\n([\s\S]*?)\n\3(?:\n([\s\S]*))?$/;
 
-/** Whether `line` runs one Python heredoc whose every write goes to a file it `mayRewrite`. */
+/** Whether `line` runs one Python heredoc, or a scratch script it saves through one, whose every write goes to a file it `mayRewrite`. */
 function rewritesOnlyFree(line: string, cwd: string | null): boolean {
+	const saved = line.trim().match(SAVED_PYTHON);
+	if (saved) {
+		const [, file = "", , , script = "", run] = saved;
+		// `os.replace` moves a file unseen by `pythonWrites`.
+		const written = /\bos\b/.test(script) ? undefined : pythonWrites(script);
+		return run === file && written !== undefined && written.length > 0 && [file, ...written].every(path => mayRewrite(line, false, cwd, path));
+	}
 	const match = line.trim().match(PYTHON_HEREDOC);
 	if (!match) return false;
 	const [, before = "", quote, , code = "", after = ""] = match;
@@ -591,54 +637,6 @@ function rewritesOnlyFree(line: string, cwd: string | null): boolean {
 	if (at?.words[0] !== "python3" || !surelyPlaced(run, parse(run).slice(0, -1))) return false;
 	const written = pythonWrites(code);
 	return written !== undefined && written.length > 0 && written.every(path => mayRewrite(line, true, at.dir, path));
-}
-
-/** Python calls that write no file, beside `open`, `write_text`, and `write_bytes`, whose path `pythonWrites` reads, and the keywords a parenthesis may follow. */
-const PYTHON_CALLS: Record<string, true> = {
-	Path: true, read: true, read_text: true, read_bytes: true, write: true, close: true, replace: true, sub: true, compile: true, escape: true, print: true, len: true, str: true, count: true, index: true,
-	strip: true, split: true, splitlines: true, join: true, encode: true, decode: true, startswith: true, endswith: true, exit: true, if: true, elif: true, in: true, and: true, or: true, not: true, assert: true,
-};
-
-/** The paths a Python script writes, or `undefined` when one is not a literal or a variable set once to a literal, or when the script holds anything that could write unseen. */
-function pythonWrites(script: string): string[] | undefined {
-	const strings: string[] = [];
-	let unread = false;
-	// Each string becomes its number in double quotes, so no text inside one reads as code.
-	const code = script.replace(/#[^\n]*|([A-Za-z]*)("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*')/g, (_whole, prefix: string | undefined, text: string | undefined) => {
-		if (text === undefined) return "";
-		if (prefix && !/^[rb]+$/i.test(prefix)) unread = true;
-		const width = /^(?:"""|''')/.test(text) ? 3 : 1;
-		return `"${strings.push(text.slice(width, -width)) - 1}"`;
-	});
-	if (unread || /['"]/.test(code.replace(/"\d+"/g, "")) || /\\|[)\]"]\s*\(|"\s*"|\b(?:def|lambda|class)\b/.test(code)) return undefined;
-	// `Path.replace`, which moves a file, takes one argument, where a text's takes two.
-	if ([...code.matchAll(/\.\s*replace\s*\(/g)].some(({ index, 0: call }) => !/^\s*(?:"\d+"|\w+)\s*,/.test(code.slice(index + call.length)))) return undefined;
-	const literal = (text: string | undefined) => {
-		const path = text === undefined ? undefined : strings[Number(text)];
-		return path?.includes("\\") ? undefined : path;
-	};
-	const variable = (name: string) => {
-		const sets = code.match(new RegExp(`\\b${name}\\b\\s*[-+*/%&|^@:<>]*=(?!=)`, "g")) ?? [];
-		if (sets.length !== 1 || new RegExp(`\\bas\\s+${name}\\b|\\b${name}\\s*,[\\w\\s,]*=(?!=)`).test(code)) return undefined;
-		return literal(code.match(new RegExp(`(?:^|[;\\n])[ \\t]*${name}[ \\t]*=[ \\t]*(?:"(\\d+)"|(?:pathlib\\.)?Path\\("(\\d+)"\\))[ \\t]*(?=[;\\n]|$)`))?.slice(1).find(Boolean));
-	};
-	const written: string[] = [];
-	for (const { index, 1: name = "", 0: call } of code.matchAll(/(\w+)\s*\(/g)) {
-		if (PYTHON_CALLS[name] === true) continue;
-		let path: string | undefined;
-		if (name === "open") {
-			const args = code.slice(index + call.length).match(/^\s*(?:"(\d+)"|(\w+))\s*(?:,\s*"(\d+)"\s*)?(?:,\s*(?:encoding|newline|errors)\s*=\s*"\d+"\s*)*\)/);
-			if (!args || /\.\s*$/.test(code.slice(0, index))) return undefined;
-			if (/^(?:r[bt]?)?$/.test(args[3] === undefined ? "" : strings[Number(args[3])]!)) continue;
-			path = args[2] === undefined ? literal(args[1]) : variable(args[2]);
-		} else if (name === "write_text" || name === "write_bytes") {
-			const on = code.slice(0, index).match(/(?:\bPath\(\s*"(\d+)"\s*\)|(?<![.\w])([A-Za-z_]\w*))\.$/);
-			path = on?.[2] === undefined ? literal(on?.[1]) : variable(on[2]);
-		}
-		if (path === undefined) return undefined;
-		written.push(path);
-	}
-	return written;
 }
 
 /** The script and the files of an in-place `sed` or `perl` edit: the `-e` value or, for `sed`, the first positional, and the positionals past it. */
@@ -751,7 +749,8 @@ function inPlaceReason(name: string, args: string[], script: string | undefined,
 const SUBSTITUTIONS = /^\s*(?:s([/|#,])(?:\\.|(?!\1)[^\\\n])*\1(?:\\.|(?!\1)[^\\\n])*\1[gIip\d]*\s*(?:;\s*|$))+$/;
 
 /** An in-place `sed` or `perl` edit, or a Python one-off rewrite, of one file it may not rewrite. */
-function scriptEdit(line: string, cwd: string | null): Verdict | undefined {
+function scriptEdit(whole: string, cwd: string | null): Verdict | undefined {
+	const line = withFirstSets(whole);
 	const commands = located(line, cwd);
 	// A `for` loop over literal paths edits those paths, as if the command named them; any other loop is bulk work.
 	const loops = new Map<string, string[]>();
@@ -772,11 +771,12 @@ function scriptEdit(line: string, cwd: string | null): Verdict | undefined {
 		const files = edited.files.flatMap(file => loops.get(file.match(/^\$\{?(\w+)\}?$/)?.[1] ?? "") ?? [file]);
 		// One transform across two or more named files, such as a version bump, is the bulk work a script may do.
 		const last = parsed.findLastIndex(command => command.words.includes(name!));
-		const from = last !== -1 && surelyPlaced(line, parsed.slice(0, last)) ? dir : null;
+		const before = parsed.slice(0, last);
+		const from = last !== -1 && (surelyPlaced(line, before) || absentWithoutCd(line, before, cwd, files)) ? dir : null;
 		const oneScript = args.filter(arg => /^-[a-zA-Z0-9]*[ef]|^--(?:expression|file)/.test(arg)).length < 2;
 		const plain = oneScript && script !== undefined && SUBSTITUTIONS.test(script) && !(name === "perl" && /@|\?\{/.test(script));
 		if (files.length > 0 && files.filter(file => !mayRewrite(line, plain, from, file)).length !== 1) continue;
 		return { reason: inPlaceReason(name!, args, script, files, dir) };
 	}
-	if (/\bpython3?\b/.test(line) && !rewritesOnlyFree(line, cwd)) return scriptRewrite(line);
+	if (/\bpython3?\b/.test(whole) && !rewritesOnlyFree(whole, cwd)) return scriptRewrite(whole);
 }

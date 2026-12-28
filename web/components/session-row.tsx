@@ -364,7 +364,7 @@ export function useHostFacts(host: RosterHost) {
 	const turnStartedAt = working ? host.turnStartedAt : null;
 	useMinute();
 	const workingFor = turnStartedAt === null ? "" : ` for ${age(turnStartedAt, { compact: true })}`;
-	const scheduledAt = status === "awaiting-scheduled" && host.scheduledCheck?.kind === "send" ? ` until ${new Date(host.scheduledCheck.at).toLocaleString()}` : "";
+	const scheduledAt = status === "awaiting-scheduled" && host.scheduledCheck?.kind === "send" ? ` until ${host.scheduledCheck.calm ? "the computer is calm and plugged in" : new Date(host.scheduledCheck.at).toLocaleString()}` : "";
 	const people = host.source === "terminal" ? ` · ${host.participants} participants` : "";
 	const statusLine = `${statusLabel(status)}${workingFor}${scheduledAt}${people}`;
 	const isPrivate = isPrivateHost(host);

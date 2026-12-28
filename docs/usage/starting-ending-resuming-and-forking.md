@@ -13,7 +13,7 @@
   The message stays in the composer while omp starts, and also if the start fails, with the error above it.
   With a computer in Settings › Machines, the machine chip left of the directory picker, **This computer** at first, starts the session on that computer instead.
   It lists every paired computer; one that is offline or needs an update shows why and cannot be picked, and one removed from Settings puts the draft back on this computer.
-  On another computer the directory picker lists that computer's own workspaces, with no **Create folder**, and asks you to pick one when it lists none; the model menu lists that computer's models, while the branch, dictation, scheduled sends, and the pinned skill stay off; the session opens in a pane once it starts.
+  On another computer the directory picker lists that computer's own workspaces, with no **Create folder**, and asks you to pick one when it lists none; the model menu lists that computer's models, while the branch, scheduled sends, and the pinned skill stay off; the session opens in a pane once it starts.
   A start that computer takes longer than 2 minutes to answer fails with a warning that it may still start there; if it does, its pane opens in place of the error.
   A start that computer refuses for untrusted project code asks as here, and **Trust and start** trusts it on that computer.
   A start or resume of a task another session already works on in the same repository is refused before anything is checked out: the error names that task, links the session that has it, and gives its dashboard port and directory.
@@ -38,8 +38,11 @@
   Its `resume_session` tool resumes the session as **Resume** does and can hand it a message to work on; a session that runs already just gets the message.
   A session that is working gets that message once its turn ends, unless the sender interrupts it: the message then reaches it right after its current step, as one you type while it works.
   While that session has a question open for you, such a message waits for your answer first.
+  A session that runs on a computer added in **Settings › Machines** gets the message there; while that computer is offline, the agent says so instead. A past session there cannot be re-opened from here.
 - A session the dashboard started can propose new sessions that run alongside it, such as one per plan step no other step waits on.
   Its `start_sessions` tool shows a **Start N sessions?** card listing each one's title, folder, branch, and first prompt line; only the ones you tick start, and the session gets their links so it can wait on them.
+  It can propose one on a computer added in **Settings › Machines**, such as "create a session that does this on Windows": the card's row starts with **On** and that computer's name, and the new session shows in that computer's sidebar folder.
+  It starts in one of that computer's own workspaces. While the computer is offline no card shows, and the agent says so. The agent can message that session, but cannot wait for it to finish.
 - An agent can link another session in its reply; a click opens that session in the dashboard instead of a new tab.
 - The draft's composer has the model menu at its bottom left, as a running session's does, without its Fast row.
   Extra usage, which changes every session's fallback list, is in **Settings → Models**.

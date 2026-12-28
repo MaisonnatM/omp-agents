@@ -1,11 +1,7 @@
 ---
-status: accepted
+status: deprecated
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
-governs:
-  - src/server/session-routes.ts
-  - src/server/wire.ts
-  - web/dictation.ts
 supersedes: 2026-11-02-dictation-settings-follow-the-composers-directory
 ---
 

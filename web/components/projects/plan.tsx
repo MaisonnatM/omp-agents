@@ -1,12 +1,11 @@
 /**
- * A project's plan as its page's checklist: how far it is, the step up next to mark done or start a session on, and each top-level step as a group to fold
- * with its sub-steps and their count, open groups first. A toolbar that stays on screen hides done steps, folds every
- * group, and picks several steps with **Select** to hand to a new session with **Start session**; a step's play button
- * hands it alone. A step a session works on names that session, and whether it runs; Up next passes over one that runs.
+ * A project's plan as its page's checklist: how far it is, the steps whose session waits on your answer, the step up next to mark done, and each
+ * top-level step as a group to fold with its sub-steps and their count, open groups first. A toolbar that stays on screen hides done steps and folds
+ * every group. A step a session works on names that session, and whether it runs; Up next passes over one that runs.
  * The Pilot's controls sit on the progress line, or under the empty plan's note, and start, stop, and tune the project's Pilot.
  * A paired machine's plan ticks and edits its steps and shows its Pilot, but starts neither a session nor a Pilot, which run on that machine.
  */
-import { IconCheckmark1, IconChevronRightSmall, IconParagraph, IconPlay, IconPlusSmall } from "central-icons";
+import { IconCheckmark1, IconChevronRightSmall, IconParagraph, IconPlusSmall } from "central-icons";
 import { useMemo, useRef, useState } from "react";
 import { collapseSpaces } from "../../../src/shared/collapse-spaces";
 import { planProgress, type Project, type ProjectStep, type StepGroup, stepGroups, stepNumbers, upNext } from "../../../src/shared/projects";
@@ -14,23 +13,17 @@ import { Button } from "@/components/ui/button";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
-import { appendToComposer, NEW_DRAFT_KEY } from "../../composer-drafts";
 import { useStableOrder } from "../../hooks/use-stable-order";
 import { sessionLabel } from "../../labels";
 import { shortcutLabels, useShortcuts } from "../../shortcuts";
 import { offerUndo } from "../toaster";
-import { useDashboardActions } from "../dashboard-context";
-import { AddLine, EmptyNote, type OnProjectChange, PROJECT_UNDO, type ProjectSessions, RemoveButton, RowAction, type SessionRef, SessionLink } from "./parts";
+import { AddLine, EmptyNote, type OnProjectChange, PROJECT_UNDO, type ProjectSessions, RemoveButton, RowAction, sessionHref, type SessionRef, SessionLink } from "./parts";
 import { PilotControls, PilotStartError, RemotePilot, usePilotStart } from "./pilot";
+import { askingSteps } from "./pilot-wait";
 import { StepInput } from "./step-input";
-import { stepsPrompt } from "./steps-prompt";
-
-/** The steps picked for a new session, or `null` while the plan is not selecting. */
-type Selection = ReadonlySet<string> | null;
 
 export function Plan({ project, sessions, readOnly, onChange }: { project: Project; sessions: ProjectSessions; readOnly: boolean; onChange: OnProjectChange }) {
 	const projectId = project.id;
-	const { openNewSession } = useDashboardActions();
 	// Groups keep the order the page opened with, a group finished meanwhile staying in place; the next visit moves finished ones last.
 	const groups = useStableOrder(
 		useMemo(() => stepGroups(project.steps), [project.steps]),
@@ -49,36 +42,19 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 	const percent = leafTotal === 0 ? 0 : Math.round((doneCount / leafTotal) * 100);
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(next ? [next.group.step.id] : []));
 	const [hideDone, setHideDone] = useState(false);
-	const [selection, setSelection] = useState<Selection>(null);
 	const [addingUnder, setAddingUnder] = useState<string | null>(null);
 	const numbers = useMemo(() => stepNumbers(project.steps), [project.steps]);
-	const selecting = selection !== null && !readOnly;
+	const asking = askingSteps(project, sessions.hosts);
 	const shown = hideDone ? groups.filter(group => !group.complete) : groups;
 	const foldable = shown.filter(group => group.subSteps.length > 0);
 	const allExpanded = foldable.length > 0 && foldable.every(group => expanded.has(group.step.id));
 	const subStepsOf = (step: ProjectStep): ProjectStep[] => project.steps.filter(each => each.parentId === step.id);
-	const withSubSteps = (step: ProjectStep): string[] => [step.id, ...subStepsOf(step).map(each => each.id)];
 	const remove = (step: ProjectStep): void => {
 		// A step and its sub-steps sit together in the plan, so one change puts them back where they were, as they were.
 		const index = project.steps.indexOf(step);
 		const removed = [step, ...subStepsOf(step)];
 		onChange({ op: "remove-step", projectId, stepId: step.id });
 		offerUndo(PROJECT_UNDO, `Removed “${step.text}”`, () => onChange({ op: "restore-steps", projectId, index, steps: removed }));
-	};
-	// Picking a step picks its sub-steps with it, so a session handed a step gets the whole of it.
-	const toggle = (step: ProjectStep): void =>
-		setSelection(current => {
-			const picked = new Set(current);
-			const on = !picked.has(step.id);
-			for (const id of withSubSteps(step)) on ? picked.add(id) : picked.delete(id);
-			return picked;
-		});
-	const startSession = (stepIds: ReadonlySet<string>): void => {
-		const prompt = stepsPrompt(project, stepIds);
-		if (prompt === null) return;
-		appendToComposer(NEW_DRAFT_KEY, prompt);
-		setSelection(null);
-		openNewSession({ projectId, stepIds: [...stepIds] });
 	};
 	const setOpen = (id: string, open: boolean): void =>
 		setExpanded(current => {
@@ -97,7 +73,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 		if (after) setOpen(after.group.step.id, true);
 		onChange({ op: "set-step", projectId, stepId: next.step.id, done: true });
 	};
-	// j/k and the arrows step through the plan's rows; x ticks the focused step, else Up next; ⌘↩ starts a session on it.
+	// j/k and the arrows step through the plan's rows; x ticks the focused step, else Up next.
 	const focusRow = (by: 1 | -1): false | undefined => {
 		const rows = [...document.querySelectorAll<HTMLButtonElement>("[data-step-id] [data-step-text]")];
 		if (rows.length === 0) return false;
@@ -110,18 +86,11 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 		projectsNext: () => focusRow(1),
 		projectsPrevious: () => focusRow(-1),
 		projectsTickStep: () => {
-			if (readOnly || selecting) return false;
+			if (readOnly) return false;
 			const step = focusedStep();
 			if (step) return void onChange({ op: "set-step", projectId, stepId: step.id, done: !step.done });
 			if (!next) return false;
 			markNextDone();
-		},
-		projectsStartSession: () => {
-			if (!canStart) return false;
-			if (selecting) return selection.size === 0 ? false : startSession(selection);
-			const step = focusedStep() ?? next?.step;
-			if (!step || step.done) return false;
-			startSession(new Set(withSubSteps(step)));
 		},
 	});
 	/** The session step `step` names; none for one that ended on a paired machine, which neither names nor opens here. */
@@ -137,8 +106,6 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 			session={sessionOf(step)}
 			number={numbers.get(step.id) ?? ""}
 			readOnly={readOnly}
-			picked={selecting ? (selection?.has(step.id) ?? false) : null}
-			onPick={() => toggle(step)}
 			onChange={onChange}
 			onRemove={() => remove(step)}
 			onAddSubStep={
@@ -149,7 +116,6 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 						}
 					: null
 			}
-			onStart={canStart ? () => startSession(new Set(withSubSteps(step))) : null}
 			gutter={foldable.length > 0}
 			fold={
 				group && group.subSteps.length > 0
@@ -172,6 +138,27 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 							{pilot}
 						</div>
 						{pilotError}
+						{asking.length > 0 && (
+							<ul className="flex min-w-0 flex-col gap-1">
+								{asking.map(({ step, host }) => (
+									<li key={host.instanceId} className="flex min-w-0">
+										<a
+											{...activityControl("projects.step.question")}
+											href={sessionHref(host.sessionId ?? "", host)}
+											className="group/question flex min-w-0 items-baseline gap-1.5 rounded-sm text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+										>
+											<span className="size-1.5 shrink-0 -translate-y-px rounded-full bg-warning" aria-hidden />
+											<span className="line-clamp-2 min-w-0 text-muted-foreground">
+												Waits on your answer:{" "}
+												<span className="font-medium text-foreground group-hover/question:underline">
+													{numbers.get(step.id)} {step.text}
+												</span>
+											</span>
+										</a>
+									</li>
+								))}
+							</ul>
+						)}
 						<div
 							role="progressbar"
 							aria-label="Plan progress"
@@ -193,62 +180,32 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 								<span className="text-sm font-medium text-pretty break-words">{next.step.text}</span>
 							</div>
 							{!readOnly && (
-								<div className="flex shrink-0 flex-wrap items-center gap-2">
-									<Tooltip content="Mark Up next done" shortcut={shortcutLabels("projectsTickStep")} delayDuration={QUICK_TOOLTIP_DELAY}>
-										<Button {...activityControl("projects.step.toggle")} variant="outline" size="compact" leadingIcon={IconCheckmark1} onClick={markNextDone}>
-											Mark done
-										</Button>
-									</Tooltip>
-									{canStart && (
-										<Tooltip content="Start a session on Up next" shortcut={shortcutLabels("projectsStartSession")} delayDuration={QUICK_TOOLTIP_DELAY}>
-											<Button {...activityControl("projects.step.start")} size="compact" leadingIcon={IconPlay} onClick={() => startSession(new Set(withSubSteps(next.step)))}>
-												Start session
-											</Button>
-										</Tooltip>
-									)}
-								</div>
+								<Tooltip content="Mark Up next done" shortcut={shortcutLabels("projectsTickStep")} delayDuration={QUICK_TOOLTIP_DELAY}>
+									<Button {...activityControl("projects.step.toggle")} variant="outline" size="compact" leadingIcon={IconCheckmark1} className="shrink-0 self-start @xl:self-auto" onClick={markNextDone}>
+										Mark done
+									</Button>
+								</Tooltip>
 							)}
 						</section>
 					)}
 				</div>
 			)}
 			<section aria-label="Plan" className="flex min-w-0 flex-col">
-				{(selecting || total > 0) && <div className="flex h-11 items-center gap-2 px-4">
-					{selecting ? (
-						<>
-							<span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">{selection.size === 0 ? "Pick the steps a new session works on" : `${selection.size} selected`}</span>
-							<div className="ml-auto flex shrink-0 items-center gap-2">
-								<Button {...activityControl("projects.step.select")} variant="ghost" size="xs" aria-pressed onClick={() => setSelection(null)}>
-									Cancel
+				{total > 0 && (
+					<div className="flex h-11 items-center px-4">
+						<div className="-ml-2 flex items-center gap-1">
+							{foldable.length > 0 && (
+								<Button variant="ghost" size="xs" onClick={() => setExpanded(allExpanded ? new Set() : new Set(foldable.map(group => group.step.id)))}>
+									{allExpanded ? "Collapse all" : "Expand all"}
 								</Button>
-								<Tooltip content="Start a session on the selected steps" shortcut={shortcutLabels("projectsStartSession")} disabled={selection.size === 0}>
-									<Button {...activityControl("projects.step.start")} size="compact" leadingIcon={IconPlay} disabled={selection.size === 0} onClick={() => startSession(selection)}>
-										Start session
-									</Button>
-								</Tooltip>
-							</div>
-						</>
-					) : (
-						total > 0 && (
-							<div className="-ml-2 flex items-center gap-1">
-								{foldable.length > 0 && (
-									<Button variant="ghost" size="xs" onClick={() => setExpanded(allExpanded ? new Set() : new Set(foldable.map(group => group.step.id)))}>
-										{allExpanded ? "Collapse all" : "Expand all"}
-									</Button>
-								)}
-								<Button variant="ghost" size="xs" aria-pressed={hideDone} className="aria-pressed:bg-accent" onClick={() => setHideDone(!hideDone)}>
-									Hide done
-									<span className="ml-1.5 text-muted-foreground tabular-nums">{project.steps.filter(step => step.done).length}</span>
-								</Button>
-								{canStart && (
-									<Button {...activityControl("projects.step.select")} variant="outline" size="xs" onClick={() => setSelection(new Set())}>
-										Select
-									</Button>
-								)}
-							</div>
-						)
-					)}
-				</div>}
+							)}
+							<Button variant="ghost" size="xs" aria-pressed={hideDone} className="aria-pressed:bg-accent" onClick={() => setHideDone(!hideDone)}>
+								Hide done
+								<span className="ml-1.5 text-muted-foreground tabular-nums">{project.steps.filter(step => step.done).length}</span>
+							</Button>
+						</div>
+					</div>
+				)}
 				<div className={cn("flex flex-col", total > 0 && "border-y border-border")}>
 					{shown.length === 0 ? (
 						<>
@@ -270,7 +227,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 										<ul className="flex flex-col">
 											{row(group.step, group)}
 											{open && subSteps.map(step => row(step, null))}
-											{addingUnder === group.step.id && !selecting && (
+											{addingUnder === group.step.id && (
 												<AddSubStep onAdd={text => onChange({ op: "add-step", projectId, stepId: crypto.randomUUID(), text, parentId: group.step.id })} onClose={() => setAddingUnder(null)} />
 											)}
 										</ul>
@@ -279,7 +236,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 							})}
 						</ul>
 					)}
-					{!readOnly && !selecting && <AddLine control="projects.step.add" label="Add a step" onAdd={text => onChange({ op: "add-step", projectId, stepId: crypto.randomUUID(), text })} />}
+					{!readOnly && <AddLine control="projects.step.add" label="Add a step" onAdd={text => onChange({ op: "add-step", projectId, stepId: crypto.randomUUID(), text })} />}
 				</div>
 			</section>
 		</>
@@ -301,15 +258,10 @@ interface PlanRowProps {
 	session: SessionRef | null;
 	number: string;
 	readOnly: boolean;
-	/** Whether the step is picked while the plan is selecting, else `null`, when its box ticks it. */
-	picked: boolean | null;
-	onPick: () => void;
 	onChange: OnProjectChange;
 	onRemove: () => void;
 	/** Opens the field that adds a sub-step under it; `null` for a sub-step, which holds none. */
 	onAddSubStep: (() => void) | null;
-	/** Starts a session in the project on this step and its sub-steps; `null` where none can start. */
-	onStart: (() => void) | null;
 	/** The fold of a top-level step that has sub-steps, else `null`. */
 	fold: Fold | null;
 	/** Whether a top-level step without a fold keeps the chevron's space, so its box lines up with those that fold. */
@@ -317,13 +269,11 @@ interface PlanRowProps {
 }
 
 /**
- * A step of the plan: a box that ticks it, or picks it while the plan is selecting, its text, which a click edits, and
- * its number in the plan; a top-level step heads its group, with a chevron that folds it and its sub-steps' count.
+ * A step of the plan: a box that ticks it, its text, which a click edits, and its number in the plan; a top-level step heads its group, with a chevron that folds it and its sub-steps' count.
  */
-function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, onChange, onRemove, onAddSubStep, onStart, fold, gutter }: PlanRowProps) {
+function PlanRow({ projectId, step, session, number, readOnly, onChange, onRemove, onAddSubStep, fold, gutter }: PlanRowProps) {
 	const [editing, setEditing] = useState(false);
 	const [describing, setDescribing] = useState(false);
-	const selecting = picked !== null;
 	const save = (text: string): void => {
 		const line = collapseSpaces(text);
 		if (line && line !== step.text) onChange({ op: "edit-step", projectId, stepId: step.id, text: line });
@@ -336,7 +286,6 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 			className={cn(
 				"group/item flex min-h-10 items-start gap-3 py-2 pr-4 text-sm leading-snug hover:bg-accent/50",
 				subStep ? "border-t border-border/50 pl-[4.5rem]" : cn("min-h-11 py-2.5", gutter ? "pl-3" : "pl-4"),
-				picked && "bg-accent/50",
 			)}
 		>
 			{!subStep &&
@@ -353,40 +302,23 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 				) : (
 					gutter && <span className="-mr-1 size-5 shrink-0" aria-hidden />
 				))}
-			{selecting ? (
-				<button
-					{...activityControl("projects.step.select")}
-					type="button"
-					role="checkbox"
-					aria-checked={picked}
-					aria-label={`${picked ? "Unselect" : "Select"} “${step.text}”`}
-					onClick={onPick}
-					className={cn(
-						"inline-flex size-5 shrink-0 items-center justify-center rounded-full border outline-none focus-visible:ring-2 focus-visible:ring-ring",
-						picked ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:bg-accent",
-					)}
-				>
-					{picked && <IconCheckmark1 className="size-3.5" />}
-				</button>
-			) : (
-				<button
-					{...activityControl("projects.step.toggle")}
-					type="button"
-					role="checkbox"
-					aria-checked={step.done}
-					aria-label={`${step.done ? "Untick" : "Tick"} “${step.text}”`}
-					disabled={readOnly}
-					onClick={() => onChange({ op: "set-step", projectId, stepId: step.id, done: !step.done })}
-					className={cn(
-						"inline-flex size-5 shrink-0 items-center justify-center rounded-md border outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-						step.done ? "border-foreground bg-foreground text-background" : "border-border bg-background enabled:hover:bg-accent",
-					)}
-				>
-					{step.done && <IconCheckmark1 className="size-3.5" />}
-				</button>
-			)}
+			<button
+				{...activityControl("projects.step.toggle")}
+				type="button"
+				role="checkbox"
+				aria-checked={step.done}
+				aria-label={`${step.done ? "Untick" : "Tick"} “${step.text}”`}
+				disabled={readOnly}
+				onClick={() => onChange({ op: "set-step", projectId, stepId: step.id, done: !step.done })}
+				className={cn(
+					"inline-flex size-5 shrink-0 items-center justify-center rounded-md border outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+					step.done ? "border-foreground bg-foreground text-background" : "border-border bg-background enabled:hover:bg-accent",
+				)}
+			>
+				{step.done && <IconCheckmark1 className="size-3.5" />}
+			</button>
 			<div className="flex min-w-0 flex-1 flex-col gap-1">
-				{editing && !selecting ? (
+				{editing ? (
 					<StepInput
 						initial={step.text}
 						label="Step"
@@ -401,16 +333,16 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 				) : (
 					<button
 						data-step-text
-						{...activityControl(selecting ? "projects.step.select" : "projects.step.edit")}
+						{...activityControl("projects.step.edit")}
 						type="button"
 						disabled={readOnly}
-						onClick={() => (selecting ? onPick() : setEditing(true))}
+						onClick={() => setEditing(true)}
 						className={cn("min-w-0 rounded-sm text-left break-words", !subStep && "font-medium", step.done && "font-normal text-muted-foreground line-through")}
 					>
 						{step.text}
 					</button>
 				)}
-				{describing && !selecting ? (
+				{describing ? (
 					<StepDescription
 						initial={step.description ?? ""}
 						onDone={text => {
@@ -423,7 +355,7 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 						<button
 							{...activityControl("projects.step.describe")}
 							type="button"
-							disabled={readOnly || selecting}
+							disabled={readOnly}
 							onClick={() => setDescribing(true)}
 							className="min-w-0 rounded-sm text-left text-xs leading-relaxed font-normal break-words whitespace-pre-line text-muted-foreground"
 						>
@@ -433,9 +365,8 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 				)}
 			</div>
 			{session && !editing && <SessionLink session={session} />}
-			{!readOnly && !editing && !selecting && (
+			{!readOnly && !editing && (
 				<span className="flex max-w-0 shrink-0 overflow-hidden group-focus-within/item:max-w-none group-hover/item:max-w-none pointer-coarse:max-w-none">
-					{onStart && !step.done && <RowAction control="projects.step.start" tooltip="Start a session on this step" label={`Start a session on “${step.text}”`} icon={IconPlay} onClick={onStart} />}
 					{!step.description && !describing && (
 						<RowAction control="projects.step.describe" tooltip="Add a description" label={`Add a description to “${step.text}”`} icon={IconParagraph} onClick={() => setDescribing(true)} />
 					)}

@@ -3,9 +3,12 @@
 - **Send later** sends the composer's message later instead of now: in a live session it is the clock button beside the attach button, and in the new-session draft the chevron beside **Start session**.
   It is greyed out while the composer holds no text, and its tooltip says why.
   The arrow keys move through its menu, and the command menu's **Send later** opens it.
-  Its menu offers each plan window that resets later, such as **When Anthropic 5h resets**, used-up windows first, then **In 1 hour**, **Tomorrow morning** at 9:00, and a date and time field with **Schedule**.
+  Its menu offers each plan window that resets later, such as **When Anthropic 5h resets**, used-up windows first, then **When calm and plugged in**, **In 1 hour**, **Tomorrow morning** at 9:00, and a date and time field with **Schedule**.
   A reset sends one minute after the window resets, so the provider counts the new window when the message arrives.
   The plans are the ones the sidebar's foot shows.
+- **When calm and plugged in** holds the message until the computer's load over the last minute is under 1.5 per core, the limit heavy jobs start under, and it runs on its charger; both are looked at once a minute.
+  Until then its row reads **Waits until this computer is calm and plugged in**, and other scheduled messages go at their own times.
+  Power is read on a Mac only. Windows keeps no such load, so there the message goes within a minute.
 - Scheduling saves the message on the server and clears the composer.
   The send goes whether or not a page is open, as long as the dashboard runs.
 - A message scheduled in a session shows above its composer, with its time, or the plan window and the time it resets.

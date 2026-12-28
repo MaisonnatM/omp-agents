@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { isCalmLoad } from "../calm";
 import { flushJsonFiles } from "../fs";
 import type { ScheduledTarget } from "../shared/scheduled";
 import { newSessionRequest, type StartRequest, type StartResult } from "../shared/sessions";
@@ -35,6 +36,8 @@ function harness(path = scheduledPath()) {
 		failWith: null as string | null,
 		changes: 0,
 		holds: null as string | null,
+		load: 0,
+		battery: false,
 		/** What a start, a resume, or a prompt under way waits on, such as a promise that never settles for a server stopped meanwhile. */
 		stuck: null as Promise<void> | null,
 		/** Settles once a session received its first prompt. */
@@ -73,6 +76,7 @@ function harness(path = scheduledPath()) {
 		now: () => fake.now,
 		onChange: () => void fake.changes++,
 		holdsUnattended: () => fake.holds,
+		isCalm: async () => isCalmLoad({ average: fake.load, cores: 10 }) && !fake.battery,
 	});
 	const add = (id: string, at: number, target: ScheduledTarget) => file.apply({ op: "add", send: { id, at, reset: null, target } }, T0);
 	return { file, fake, runner, add };
@@ -130,6 +134,40 @@ describe("ScheduledRunner", () => {
 		await runner.tick();
 		expect(fake.live.get("s1")).toEqual(["Run the evals\nthen report", "continue"]);
 		expect(file.value.map(send => send.id)).toEqual(["later"]);
+	});
+
+	test("a send for a calm computer waits while it is busy or on battery, holds back no other send, and goes once it is calm and plugged in", async () => {
+		const { file, fake, runner, add } = harness();
+		fake.live.set("s1", []);
+		file.apply({ op: "add", send: { id: "calm", at: T0, reset: null, calm: true, target: message("s1", "audit, then merge") } }, T0);
+		add("plain", T0 + MINUTE, message("s1", "check CI"));
+		fake.now = T0 + MINUTE;
+		fake.load = 40;
+		await runner.tick();
+		expect(fake.live.get("s1")).toEqual(["check CI"]);
+		fake.load = 2;
+		fake.battery = true;
+		await runner.tick();
+		expect(file.value.map(send => [send.id, send.state.phase])).toEqual([["calm", "waiting"]]);
+		fake.battery = false;
+		await runner.tick();
+		await runner.tick();
+		expect(fake.live.get("s1")).toEqual(["check CI", "audit, then merge"]);
+		expect(file.value).toEqual([]);
+	});
+
+	test("a send for a calm computer that is canceled while it waits never goes, and Send now sends one while the computer is busy", async () => {
+		const { file, fake, runner } = harness();
+		fake.live.set("s1", []);
+		for (const id of ["canceled", "now"]) file.apply({ op: "add", send: { id, at: T0, reset: null, calm: true, target: message("s1", id) } }, T0);
+		fake.load = 40;
+		await runner.tick();
+		file.apply({ op: "remove", id: "canceled" }, T0);
+		await runner.sendNow("now");
+		fake.load = 2;
+		await runner.tick();
+		expect(fake.live.get("s1")).toEqual(["now"]);
+		expect(file.value).toEqual([]);
 	});
 
 	test("a start that fails stays with its error until Send now tries again", async () => {

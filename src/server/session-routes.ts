@@ -5,8 +5,6 @@ import { errorText, isObject } from "../json";
 import { listSkills } from "../commands";
 import { listChanges, readChangedFile, type SessionPlace } from "../changes";
 import { loadPullRequests } from "../pull-requests";
-import { enableDictation } from "../omp/config";
-import { dictationSettings } from "../omp/dictation";
 import { connectedModels, connectedRoles, listModels } from "../omp/models";
 import { contextIndex } from "../omp/context-index";
 import { sessionsDir } from "../omp/sessions";
@@ -88,15 +86,6 @@ export function sessionRoutes({ get, write }: RouteKit, env: SessionRoutesEnv): 
 		const cwd = await dirParam(params);
 		return cwd instanceof Response ? cwd : answer(async () => ({ roles: await connectedRoles(cwd) }));
 	});
-
-	/** `PUT /api/dictation/settings?cwd=<dir>` `{ enabled: true }`: turns dictation on in the user's omp config, then answers the directory's settings as they are after. */
-	const dictationEnable = write(
-		async (body, params) => (isObject(body) && body.enabled === true ? dirParam(params) : fail(400, "Expected { enabled: true }")),
-		async cwd => {
-			await enableDictation();
-			return dictationSettings(cwd);
-		},
-	);
 
 	/** `GET /api/analytics?range=`: omp-stats' request usage and live sync state, with Claude Code's and Codex's requests. */
 	const analytics = get((params) => {
@@ -257,7 +246,6 @@ export function sessionRoutes({ get, write }: RouteKit, env: SessionRoutesEnv): 
 		"/api/decisions": { GET: decisions },
 		"/api/models": { GET: models },
 		"/api/models/connected": { GET: connected },
-		"/api/dictation/settings": { PUT: dictationEnable },
 		"/api/models/roles": { GET: roles },
 		"/api/analytics": { GET: analytics },
 		"/api/analytics/context": { GET: contextReport },
