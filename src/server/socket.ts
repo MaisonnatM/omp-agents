@@ -7,7 +7,6 @@ import type { NoticeOp } from "../shared/notices";
 import type { ClientMsg, ServerMsg } from "../shared/protocol";
 import type { StartRequest, StartResult } from "../shared/sessions";
 import type { LiveSessions } from "./live-sessions";
-import type { Dictation } from "./dictation";
 import type { ListRegistry } from "./list-registry";
 import type { Peer, Run } from "./request-ledger";
 import type { Views } from "./views";
@@ -50,8 +49,6 @@ export interface SocketEnv {
 	sendScheduledNow(id: string): Promise<void>;
 	/** Act on notices `ids`; every socket then gets the notices as they are after. */
 	changeNotices(ids: string[], op: NoticeOp): Promise<void>;
-	/** The one microphone capture under way. */
-	dictation: Dictation;
 	/** Whether this server holds `server.lock`, the owner lock: only it writes the files a smoke server on the user's state must leave alone. */
 	owner(): boolean;
 	/** The activity store, written only while {@link owner}, so a smoke server drops what it gets. */
@@ -195,9 +192,6 @@ const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg:
 	preference: ({ lists }, peer, { change }) => void lists.apply("preferences", change, peer),
 	"review-draft": ({ lists }, peer, { change }) => void lists.apply("review-drafts", change, peer),
 	notice: ({ changeNotices }, _peer, { ids, op }) => changeNotices(ids, op),
-	"dictation-start": ({ dictation }, peer, { captureId, cwd }) => dictation.start(peer, captureId, cwd),
-	"dictation-stop": ({ dictation }, peer, { captureId }) => dictation.stop(peer.socket, captureId),
-	"dictation-discard": ({ dictation }, peer, { captureId }) => dictation.discard(peer.socket, captureId),
 	activity({ activity, owner }, _peer, { client, first, events }) {
 		if (owner()) activity.append(client, first, events);
 	},

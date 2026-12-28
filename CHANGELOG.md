@@ -8,6 +8,7 @@ The dashboard shows the same lines in Settings › What's new.
 - Behind the scenes: tested with omp 19.8.15, with our own fixes to omp carried over to it.
 - Agents that work in a separate copy of a project now find its design guide and example images there. Before, opening one failed.
 - Behind the scenes: agents know what the taste judge needs before they ask it, so fewer requests are refused.
+- Dictation is gone from the message box: no more microphone button, Alt+M shortcut, or language row in Settings. Your Mac's own dictation still types into the box.
 
 ## 2026-12-27
 - A morning brief can now sum up your repositories in one short page: the decisions that wait on you, what changed since the last brief, and the risk of the day.

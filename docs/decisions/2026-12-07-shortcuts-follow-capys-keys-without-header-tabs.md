@@ -17,7 +17,8 @@ In the context of the dashboard's keyboard shortcuts, facing records that still 
 
 - Alt+1 through Alt+9 open the sidebar's sessions in the order it lists them.
 - Cmd+Shift+O and Cmd+N start a session anywhere, and S does outside text fields; Cmd+N came back as a deliberate alias on 2026-12-07.
-- Cmd+. stops the turn, Alt+M dictates, Cmd+/ attaches files, Cmd+Shift+B shows the details sidebar, Cmd+Shift+L opens its Browser tab, Cmd+Shift+G its Overview tab, and Cmd+, Settings.
+- Cmd+. stops the turn, Cmd+/ attaches files, Cmd+Shift+B shows the details sidebar, Cmd+Shift+L opens its Browser tab, Cmd+Shift+G its Overview tab, and Cmd+, Settings.
+- Alt+M is unbound since 2026-12-28, when dictation was removed.
 - Cmd+W, Cmd+T, Cmd+Shift+T, Cmd+Alt+W, Ctrl+Tab, Ctrl+Shift+Tab, and Cmd+1 through Cmd+9 are unbound; Cmd+W no longer ends a session either, and the window menu keeps Close Window on Cmd+Shift+W.
 - The page rows keep their commands in the command menu and their G pairs.
 

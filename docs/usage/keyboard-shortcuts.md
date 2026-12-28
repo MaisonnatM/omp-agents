@@ -10,7 +10,6 @@ Alt is Option on macOS.
 | Cmd+Enter | Composer | Steer the running turn immediately; on an empty composer, deliver a pending steer now |
 | Shift+Tab | Composer | Cycle the thinking level |
 | ↑ | Empty composer | Move the last queued message back into the composer |
-| Alt+M | Composer | Dictate a prompt, or stop dictating |
 | Cmd+/ | Composer | Attach files to the prompt |
 | Cmd+K | Anywhere | Open the command menu |
 | Cmd+[ / Cmd+] | Anywhere | Go back or forward in the header tab on screen, as its Back and Forward buttons and the mouse's back and forward buttons do |

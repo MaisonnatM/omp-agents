@@ -90,9 +90,6 @@ export function remoteMessage(msg: ClientMsg): Relayed | null {
 		case "preference":
 		case "review-draft":
 		case "notice":
-		case "dictation-start":
-		case "dictation-stop":
-		case "dictation-discard":
 		case "activity":
 			return null;
 		default: {

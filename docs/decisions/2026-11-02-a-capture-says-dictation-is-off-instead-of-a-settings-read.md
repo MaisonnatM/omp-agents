@@ -1,10 +1,7 @@
 ---
-status: accepted
+status: deprecated
 date: 2026-11-02
 decision-makers: agent
-governs:
-  - src/server/dictation.ts
-  - web/dictation.ts
 ---
 
 # A capture says dictation is off instead of a settings read
