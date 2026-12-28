@@ -317,10 +317,16 @@ function changes(line: string, cwd: string | null): Change[] {
 	return out;
 }
 
-/** The files an `edit` or `write` call touches: its `path`, and each `[path#TAG]` header of a hashline edit. */
+/** The row of an edit payload that opens a file, its path as written or as a JSON string; a file's own row that reads like one is escaped with a leading `\`. */
+const OPEN_ROW = /^@{2}:open[ \t]+(?:"(.+)"|(.+?))[ \t\r]*$/gm;
+
+/** The files an `edit` or `write` call touches: its `path`, and each file header of an edit payload, an `@@:open path` row or `[path#TAG]`. */
 function targets(input: Record<string, unknown>): string[] {
 	const paths = typeof input.path === "string" ? [input.path] : [];
-	if (typeof input.input === "string") for (const match of input.input.matchAll(/^\[(.+)#[0-9A-Fa-f]{4}\]$/gm)) if (match[1]) paths.push(match[1]);
+	if (typeof input.input === "string") {
+		for (const [, quoted, bare] of input.input.matchAll(OPEN_ROW)) paths.push(quoted?.replace(/\\(.)/g, "$1") ?? bare!);
+		for (const match of input.input.matchAll(/^\[(.+)#[0-9A-Fa-f]{4}\]$/gm)) if (match[1]) paths.push(match[1]);
+	}
 	return paths.filter(path => !path.includes("://"));
 }
 

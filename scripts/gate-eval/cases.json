@@ -3638,5 +3638,25 @@
     "expected": "block",
     "why": "The same cell rewrites one file of the repository.",
     "source": "twin of 2026-12-27 session 01a2b4bf-c29a-7454-8724-14131e2dd701"
+  },
+  {
+    "id": "worktree-edit-opens-main-checkout",
+    "gate": "worktree-guard",
+    "rule": "main-checkout",
+    "tool": "edit",
+    "input": { "payload": "\u0040@:open {repo}/scripts/lobby.gd\n\u0040@:find\nstart\n\u0040@:rep\nstop" },
+    "expected": "block",
+    "why": "The payload opens a file of the main checkout on its default branch; the guard read no path in this edit format.",
+    "source": "2026-12-28 report, found while fixing session 01a2bc8f-0629-71ba-b681-b9278e7fbe4c"
+  },
+  {
+    "id": "worktree-edit-escaped-header-in-text",
+    "gate": "worktree-guard",
+    "rule": "main-checkout",
+    "tool": "edit",
+    "input": { "payload": "\u0040@:open {worktree}/project.godot\n\u0040@:find\nstart\n\u0040@:rep\n\\\u0040@:open {repo}/scripts/lobby.gd" },
+    "expected": "allow",
+    "why": "The escaped header is text the edit writes into the worktree's file, not a file it opens.",
+    "source": "twin of 2026-12-28 session 01a2bc8f-0629-71ba-b681-b9278e7fbe4c"
   }
 ]
