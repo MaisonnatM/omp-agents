@@ -317,54 +317,61 @@ function PlanRow({ projectId, step, session, number, readOnly, onChange, onRemov
 			>
 				{step.done && <IconCheckmark1 className="size-3.5" />}
 			</button>
-			<div className="flex min-w-0 flex-1 flex-col gap-1">
-				{editing ? (
-					<StepInput
-						initial={step.text}
-						label="Step"
-						onKey={(key, text) => {
-							if (key === "enter") save(text);
-							else if (key === "escape") setEditing(false);
-							else return false;
-							return true;
-						}}
-						onLeave={save}
-					/>
-				) : (
-					<button
-						data-step-text
-						{...activityControl("projects.step.edit")}
-						type="button"
-						disabled={readOnly}
-						onClick={() => setEditing(true)}
-						className={cn("min-w-0 rounded-sm text-left break-words", !subStep && "font-medium", step.done && "font-normal text-muted-foreground line-through")}
-					>
-						{step.text}
-					</button>
-				)}
-				{describing ? (
-					<StepDescription
-						initial={step.description ?? ""}
-						onDone={text => {
-							if (text !== undefined && text !== (step.description ?? "")) onChange({ op: "set-step-description", projectId, stepId: step.id, description: text });
-							setDescribing(false);
-						}}
-					/>
-				) : (
-					step.description && (
+			{/* In a narrow panel the session goes under the step's name, which keeps the row's width; beside it once there is room. */}
+			<div className="flex min-w-0 flex-1 flex-col gap-1 @xl:flex-row @xl:gap-3">
+				<div className="flex min-w-0 flex-col gap-1 @xl:flex-1">
+					{editing ? (
+						<StepInput
+							initial={step.text}
+							label="Step"
+							onKey={(key, text) => {
+								if (key === "enter") save(text);
+								else if (key === "escape") setEditing(false);
+								else return false;
+								return true;
+							}}
+							onLeave={save}
+						/>
+					) : (
 						<button
-							{...activityControl("projects.step.describe")}
+							data-step-text
+							{...activityControl("projects.step.edit")}
 							type="button"
 							disabled={readOnly}
-							onClick={() => setDescribing(true)}
-							className="min-w-0 rounded-sm text-left text-xs leading-relaxed font-normal break-words whitespace-pre-line text-muted-foreground"
+							onClick={() => setEditing(true)}
+							className={cn("min-w-0 rounded-sm text-left break-words", !subStep && "font-medium", step.done && "font-normal text-muted-foreground line-through")}
 						>
-							{step.description}
+							{step.text}
 						</button>
-					)
+					)}
+					{describing ? (
+						<StepDescription
+							initial={step.description ?? ""}
+							onDone={text => {
+								if (text !== undefined && text !== (step.description ?? "")) onChange({ op: "set-step-description", projectId, stepId: step.id, description: text });
+								setDescribing(false);
+							}}
+						/>
+					) : (
+						step.description && (
+							<button
+								{...activityControl("projects.step.describe")}
+								type="button"
+								disabled={readOnly}
+								onClick={() => setDescribing(true)}
+								className="min-w-0 rounded-sm text-left text-xs leading-relaxed font-normal break-words whitespace-pre-line text-muted-foreground"
+							>
+								{step.description}
+							</button>
+						)
+					)}
+				</div>
+				{session && !editing && (
+					<span className="-ml-1 flex min-w-0 @xl:ml-0 @xl:shrink-0">
+						<SessionLink session={session} />
+					</span>
 				)}
 			</div>
-			{session && !editing && <SessionLink session={session} />}
 			{!readOnly && !editing && (
 				<span className="flex max-w-0 shrink-0 overflow-hidden group-focus-within/item:max-w-none group-hover/item:max-w-none pointer-coarse:max-w-none">
 					{!step.description && !describing && (
