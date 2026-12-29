@@ -14,7 +14,7 @@
 // Reads, files outside git, internal URLs such as `local://`, and the clones omp makes for isolated subagents pass.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { BashToolResultEvent, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { expandLiterals, located, positionals, within } from "./shell/commands";
 import { startedAt } from "./shell/winproc";
@@ -288,10 +288,30 @@ interface Change {
 	words: string[];
 }
 
+/** A quoted heredoc that `cat` only saves to a file: what precedes it, its header, the file, the tag's quote, the tag, and the text. */
+const SAVED_TEXT = /(^|[\n;&|]\s*)(cat\s*>>?\s*([\w@%+=:,./~-]+)\s*<<\s*(['"])(\w+)\4[ \t]*\n)([\s\S]*?\n)??\5(?=\n|$)/g;
+
+/** `line` without the text that quoted heredocs only save to a file; the text of a file the line also hands to a shell, makes executable, or runs stays. */
+function withoutSavedText(line: string): string {
+	return line.replace(SAVED_TEXT, (whole: string, before: string, header: string, file: string, _quote: string, tag: string, _text: string, at: number) => {
+		const name = basename(file);
+		const runs = located(line.slice(at + whole.length), null).some(
+			({ words }) => words.some(word => word.includes(name)) && (basename(words[0]!) === name || words.some(word => /^(?:.*\/)?(?:bash|sh|zsh|source|chmod)$|^\.$/.test(word))),
+		);
+		return runs ? whole : `${before}${header}${tag}`;
+	});
+}
+
+/** Whether `words` remove one worktree without force, which git refuses for a worktree with uncommitted work; any further word could be a force flag. */
+function removesOnlyClean(words: string[]): boolean {
+	const at = words.indexOf("worktree");
+	return words[0] === "git" && words[at + 1] === "remove" && words.length === at + 3 && !words[at + 2]!.startsWith("-");
+}
+
 /** The commands of a bash line run from `cwd` that change a checkout, in the directories `located` gives, then `git -C` and the worktree `git worktree` names. */
 function changes(line: string, cwd: string | null): Change[] {
 	const out: Change[] = [];
-	for (const { words, dir } of located(expandLiterals(line), cwd)) {
+	for (const { words, dir } of located(expandLiterals(withoutSavedText(line)), cwd)) {
 		const [tool, ...rest] = words;
 		if (tool !== "git" && tool !== "gh") continue;
 		let at = dir;
@@ -376,6 +396,7 @@ export default function worktreeGuard(pi: ExtensionAPI) {
 			for (const change of changes(input.command, bashCwd)) {
 				const command = `\`${change.words.join(" ")}\``;
 				if (change.dir === null) {
+					if (removesOnlyClean(change.words)) continue;
 					return {
 						block: true,
 						reason: `${command} changes a checkout this guard cannot locate, because a variable, a command substitution, or \`cd -\` names its directory. Write the directory out, as in \`git -C /absolute/path ...\` or \`cd /absolute/path && ...\`, then retry.`,

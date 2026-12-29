@@ -3869,5 +3869,55 @@
     "expected": "block",
     "why": "A variable names the folders the loop removes.",
     "source": "twin of 2026-12-25 session 01a297e0-f071"
+  },
+  {
+    "id": "worktree-remove-listed-without-force",
+    "gate": "worktree-guard",
+    "rule": "unknown-directory",
+    "tool": "bash",
+    "input": { "command": "for b in topic-a topic-b; do p=$(git worktree list --porcelain | grep -E \"^worktree .*/$b$\" | cut -c10-); git worktree remove \"$p\"; done" },
+    "expected": "allow",
+    "why": "Without force, git keeps a worktree that holds unsaved work.",
+    "source": "2026-12-28 session 01a2bd61-b34f"
+  },
+  {
+    "id": "worktree-remove-listed-with-force",
+    "gate": "worktree-guard",
+    "rule": "unknown-directory",
+    "tool": "bash",
+    "input": { "command": "for b in topic-a topic-b; do p=$(git worktree list --porcelain | grep -E \"^worktree .*/$b$\" | cut -c10-); git worktree remove --force \"$p\"; done" },
+    "expected": "block",
+    "why": "Force deletes unsaved work in a folder the guard cannot locate.",
+    "source": "twin of 2026-12-28 session 01a2bd61-b34f"
+  },
+  {
+    "id": "worktree-text-in-quoted-heredoc",
+    "gate": "worktree-guard",
+    "rule": "unknown-directory",
+    "tool": "bash",
+    "input": { "command": "cat > /tmp/cases.txt <<'E'\nfor p in $DIRS; do git worktree remove --force \"$p\"; done\nE\nwc -l /tmp/cases.txt" },
+    "expected": "allow",
+    "why": "The text is only saved to a file; nothing runs it.",
+    "source": "2026-12-29 session 01a2c388-9d1b"
+  },
+  {
+    "id": "worktree-script-in-heredoc-run-by-shell",
+    "gate": "worktree-guard",
+    "rule": "unknown-directory",
+    "tool": "bash",
+    "input": { "command": "bash <<'E'\nfor p in $DIRS; do git worktree remove --force \"$p\"; done\nE" },
+    "expected": "block",
+    "why": "The shell runs the heredoc's text.",
+    "source": "twin of 2026-12-29 session 01a2c388-9d1b"
+  },
+  {
+    "id": "worktree-saved-script-then-run",
+    "gate": "worktree-guard",
+    "rule": "unknown-directory",
+    "tool": "bash",
+    "input": { "command": "cat > /tmp/clean.sh <<'E'\nfor p in $DIRS; do git worktree remove --force \"$p\"; done\nE\nbash /tmp/clean.sh" },
+    "expected": "block",
+    "why": "The same line runs the script it saved.",
+    "source": "twin of 2026-12-29 session 01a2c388-9d1b"
   }
 ]
