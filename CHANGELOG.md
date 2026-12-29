@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-29
+- Behind the scenes: agents check how many helpers can run at once before they start several, so less work sits waiting for a free place.
+
 ## 2026-12-28
 - You can ask an agent to message a session on another of your computers, or to start one there; it tells you when that computer is offline.
 - You can choose When calm and plugged in under Send later, and your message waits until your computer is not busy and is on its charger.
