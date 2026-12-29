@@ -24,6 +24,9 @@ OMP_HEAVY_PRIORITY=foreground marks a command a person waits on: it skips the lo
 reserved slot that other callers, such as routines and subagents, never take. When OMP_HEAVY_PRIORITY is unset,
 a command whose PI_SESSION_ID a dashboard lists in a focused-<port> file in OMP_HEAVY_DIR, as a session one of
 its windows shows, runs as foreground too.
+Only one full test suite runs at a time, whatever the slots and the priority: a suite is a bun, vitest, or npm test
+command that names no test file or more than SUITE_FILES, or any command with OMP_HEAVY_SUITE=1, as `land` sets for
+its checks; OMP_HEAVY_SUITE=0 marks a command as no suite. A suite that waits holds no slot, so smaller runs still start.
 On macOS the command runs at background priority, `taskpolicy -b`, so its CPU and disk use yield to the
 sessions and the dashboard; OMP_HEAVY_QOS=default runs it at normal priority. A vitest command runs at utility
 priority, `taskpolicy -c utility`, instead: background priority keeps it on the efficiency cores under load, where
@@ -67,6 +70,8 @@ POLL_SECONDS = 0.5
 LOCK_OFFSET = 1 << 20
 # A vitest run failing in more files than this is broken, not loaded, so its files do not rerun alone.
 RERUN_MAX_FILES = 5
+# A test command naming more files than this loads the machine like the whole suite.
+SUITE_FILES = 20
 TASKPOLICY = "/usr/sbin/taskpolicy"
 # Available memory, as macOS's kern.memorystatus_level percent: under WARN_PERCENT one heavy command runs at a time,
 # under CRITICAL_PERCENT or the kernel's critical level none starts, and none starts with less than OMP_HEAVY_MIN_FREE_GB free.
@@ -213,13 +218,40 @@ def try_lock(fd: int) -> bool:
     return True
 
 
-def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[int, int, str]:
+def unlock(fd: int) -> None:
+    if WINDOWS:
+        os.lseek(fd, LOCK_OFFSET, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    else:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+def is_suite(label: str) -> bool:
+    """Whether the command runs a full test suite: OMP_HEAVY_SUITE says so, else one of its commands is a test runner
+    that names no test file, or more than SUITE_FILES."""
+    said = os.environ.get("OMP_HEAVY_SUITE", "").strip()
+    if said:
+        return said != "0"
+    for part in re.split(r"&&|\|\||[;|\n]", label):
+        runner = re.search(r"(?:^|\s)(?:bun (?:run )?test|(?:npm|pnpm|yarn) (?:run )?test|(?:\S*/)?vitest(?: run)?)(?=\s|$)(.*)", part)
+        if not runner or re.search(r"\s(?:-t|--test-name-pattern|--testNamePattern|--changed|--help|--version)(?=[\s=]|$)", runner[1]):
+            continue
+        # A word that is no flag, no flag's number, and no redirection names a file, a folder, or a filter.
+        files = [word for word in runner[1].split() if not re.match(r"-|\d*[<>&]|\d+$", word)]
+        if not files or len(files) > SUITE_FILES:
+            return True
+    return False
+
+
+def acquire(directory: str, slots: int, label: str, foreground: bool, suite: bool = False) -> tuple[int, int, str]:
     """Locks the first free slot `decide` lets it take, polling until there is one; returns its index, the descriptor
-    that holds it, and the memory pressure it read last."""
+    that holds it, and the memory pressure it read last. A `suite` takes a slot only together with the lock that one
+    full test suite holds at a time, whose descriptor stays open until this process ends."""
     os.makedirs(directory, exist_ok=True)
     # os.open descriptors are not inherited by the command, so only this process holds the slot.
     flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0)
     fds = [os.open(os.path.join(directory, f"slot-{index}"), flags, 0o644) for index in range(slots + 1)]
+    suite_fd = os.open(os.path.join(directory, "suite"), flags, 0o644) if suite else None
     sweep_waits(directory)
     ceiling = None if foreground else load_ceiling()
     load_file = os.environ.get("OMP_HEAVY_LOAD_FILE")
@@ -232,7 +264,10 @@ def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[i
             allowed, reason, pressure = memory_slots(slots)
             load_now = load(load_file) if ceiling is not None and allowed else None
             busy: set[int] = set()
-            while True:
+            turn = suite_fd is None or try_lock(suite_fd)
+            if not turn:
+                why = "another full test suite runs"
+            while turn:
                 index, why = decide(slots, busy, allowed, reason, foreground, load_now, ceiling)
                 if index is None:
                     break
@@ -250,6 +285,9 @@ def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[i
                     waited = round(time.monotonic() - queued_at)
                     print(f"heavy: got slot {index + 1} after {waited}s, running {label}", file=sys.stderr, flush=True)
                 return index, fd, pressure
+            # A suite that waits for a slot leaves the turn to one that can start now, such as a landing.
+            if turn and suite_fd is not None:
+                unlock(suite_fd)
             if queued_at is None:
                 queued_at = time.monotonic()
                 since = round(time.time() * 1000)
@@ -432,7 +470,7 @@ def main(args: list[str]) -> int:
     label = args[0] if len(args) == 1 else shlex.join(args)
     foreground = is_foreground(directory)
     try:
-        index, _fd, pressure = acquire(directory, slot_count(), label, foreground)
+        index, _fd, pressure = acquire(directory, slot_count(), label, foreground, is_suite(label))
     except KeyboardInterrupt:
         return 130
     # Every slot, the reserved one included, may run vitest at once: splitting the cores keeps the total at or under them.

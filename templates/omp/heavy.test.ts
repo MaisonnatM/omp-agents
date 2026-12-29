@@ -129,6 +129,32 @@ test("a command of a session a dashboard window shows runs as foreground, unless
 	expect(python("[os.environ.update(env) or is_foreground(data['dir']) for env in data['cases']]", { dir, cases })).toEqual([true, false, false, true]);
 });
 
+test("a test command that names no test file, or many, is a full suite, unless OMP_HEAVY_SUITE says otherwise", () => {
+	const many = `bun test ${Array.from({ length: 21 }, (_, i) => `f${i}.test.ts`).join(" ")}`;
+	const suites = ["bun test", "bun test --parallel=6 --timeout 20000 2>&1 | tail -5", "cd app && npm run test", "npx vitest run", many];
+	const others = ["bun test a.test.ts", "bun run test:agent a.test.ts", "bun test -t name", "bun run typecheck", "npx vitest run src/a.test.ts"];
+	expect(python("[is_suite(label) for label in data]", [...suites, ...others], { OMP_HEAVY_SUITE: "" })).toEqual([...suites.map(() => true), ...others.map(() => false)]);
+	expect(python("is_suite(data)", "tools/check.sh", { OMP_HEAVY_SUITE: "1" })).toBe(true);
+	expect(python("is_suite(data)", "bun test", { OMP_HEAVY_SUITE: "0" })).toBe(false);
+});
+
+test("a second full suite waits for the first even in the foreground, while a small run starts", async () => {
+	const dir = scratch();
+	const run = (code: string, extra: Record<string, string>) =>
+		Bun.spawn([PYTHON, HEAVY, PYTHON, "-c", code], { env: heavyEnv(dir, 3, extra), stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+	const first = run("import sys; print('started', flush=True); sys.stdin.read()", { OMP_HEAVY_SUITE: "1" });
+	await started(first.stdout);
+	const second = run("print('second')", { OMP_HEAVY_SUITE: "1", OMP_HEAVY_PRIORITY: "foreground" });
+	const stderr = listen(second.stderr);
+	await stderr.said("another full test suite runs");
+	const small = run("print('small')", { OMP_HEAVY_SUITE: "0" });
+	expect(await small.exited).toBe(0);
+	expect(second.exitCode).toBeNull();
+	first.stdin.end();
+	expect(await second.exited).toBe(0);
+	expect(await first.exited).toBe(0);
+});
+
 /** Resolves once the command prints `started`, so the next one is spawned while it holds its slot. */
 async function started(stdout: ReadableStream<Uint8Array>): Promise<void> {
 	const { value } = await stdout.getReader().read();

@@ -12,7 +12,7 @@ An unattended run (a routine started the session, or the prompt says unattended)
 
 ## 1. Run the script
 
-Run `bun run omp-release` from the repository root, or `bun run omp-release <version>` for a release other than npm's latest.
+Run `OMP_HEAVY_SUITE=1 python3 ~/.omp/agent/scripts/heavy.py bun run omp-release` from the repository root, with `<version>` at its end for a release other than npm's latest; it runs the full test suite, so it waits for any other full suite, such as a landing's, to end.
 When it prints `omp <version> is the newest release; nothing to check`, report that line and stop.
 Otherwise it prints the report's path and a three-line summary; a failing test is a finding, not a reason to stop.
 

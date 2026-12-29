@@ -4,6 +4,9 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-29
+- In a session's Project tab, the name of a plan step stays readable while a session works on it. The session now shows under the name when the panel is narrow.
+- Only one full test run happens at a time on your computer, so two of them no longer slow it to a stop. A landing may wait for the other run to end.
+- Agents can again clean up their finished copies of a project, and save example commands to a file, without being refused.
 - Behind the scenes: agents check how many helpers can run at once before they start several, so less work sits waiting for a free place.
 
 ## 2026-12-28
