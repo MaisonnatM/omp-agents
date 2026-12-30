@@ -231,6 +231,11 @@ test.if(process.platform === "darwin")("a vitest command runs at utility priorit
 	expect(await darwinBackground([`true vitest && ${PROBE}`])).toBe("0");
 });
 
+test.if(process.platform === "darwin")("a command a person waits on runs at utility priority, not background", async () => {
+	expect(await darwinBackground([PROBE], { OMP_HEAVY_PRIORITY: "foreground" })).toBe("0");
+	expect(await darwinBackground([PROBE], { OMP_HEAVY_PRIORITY: "background" })).toBe("1");
+});
+
 /**
  * A project whose fake `vitest` fails `files` when run on all of them, writing vitest's results cache as it goes,
  * and run on one file exits with the status `alone` holds for it, after writing the JSON report asked for, which counts
