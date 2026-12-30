@@ -19,6 +19,7 @@ Then answer the question of its kind, with one measured or seen fact:
 |---|---|
 |Character, creature|Skeleton and proportions: were its bones built for this body and this pose, or inherited from another? Head, arms, legs, and feet against the height, compared with the reference|
 |3D object, place|Scale against a person, silhouette from the player's distance|
+|New game|What the player does from second to second, and through which view, first or third person: ask for each one the request leaves out|
 |Screen, page section|Structure: the one thing it must show, what the eye meets first, whether it should exist|
 |Illustration, animation|The idea: what true, specific thing it shows; for motion, the poses before the curves|
 |Code, feature|Data model: who owns each fact, which states are possible, what happens on a second write|
