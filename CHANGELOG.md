@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-30
+- Behind the scenes: tested with omp 19.9.0, with our own fixes to omp carried over to it.
+
 ## 2026-12-29
 - In a session's Project tab, the name of a plan step stays readable while a session works on it. The session now shows under the name when the panel is narrow.
 - Only one full test run happens at a time on your computer, so two of them no longer slow it to a stop. A landing may wait for the other run to end.
