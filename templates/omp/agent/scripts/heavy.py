@@ -28,9 +28,10 @@ Only one full test suite runs at a time, whatever the slots and the priority: a 
 command that names no test file or more than SUITE_FILES, or any command with OMP_HEAVY_SUITE=1, as `land` sets for
 its checks; OMP_HEAVY_SUITE=0 marks a command as no suite. A suite that waits holds no slot, so smaller runs still start.
 On macOS the command runs at background priority, `taskpolicy -b`, so its CPU and disk use yield to the
-sessions and the dashboard; OMP_HEAVY_QOS=default runs it at normal priority. A vitest command runs at utility
-priority, `taskpolicy -c utility`, instead: background priority keeps it on the efficiency cores under load, where
-its findBy and waitFor waits time out and passing tests fail. A git command keeps normal priority, since a throttled
+sessions and the dashboard; OMP_HEAVY_QOS=default runs it at normal priority. A vitest command and one that runs as
+foreground run at utility priority, `taskpolicy -c utility`, instead: background priority keeps a command on the
+efficiency cores under load, where vitest's findBy and waitFor waits time out and passing tests fail, and where a
+C++ build a person waits on took 15 minutes instead of 35 seconds. A git command keeps normal priority, since a throttled
 git holding index.lock, a ref lock, or packed-refs.lock stalls other sessions' git, and the commands that run at
 a lowered priority get GIT_OPTIONAL_LOCKS=0 so a git status inside a build leaves index.lock alone. A command that
 must not run at background priority leaves it even when heavy itself inherited it, as under a background `land`.
@@ -386,11 +387,11 @@ def is_vitest(label: str) -> bool:
     return re.search(r"(^|[\s/])vitest(\s|$)", label) is not None
 
 
-def lowered_priority(args: list[str], label: str) -> list[str]:
+def lowered_priority(args: list[str], label: str, foreground: bool) -> list[str]:
     """The taskpolicy flags that lower the command's macOS priority, none when it keeps normal priority."""
     if sys.platform != "darwin" or os.environ.get("OMP_HEAVY_QOS") == "default" or not os.access(TASKPOLICY, os.X_OK) or is_git(args):
         return []
-    return ["-c", "utility"] if is_vitest(label) else ["-b"]
+    return ["-c", "utility"] if foreground or is_vitest(label) else ["-b"]
 
 
 def failed_vitest_files(since: float) -> list[tuple[str, str]]:
@@ -477,7 +478,7 @@ def main(args: list[str]) -> int:
     workers = "1" if pressure != "normal" else str(max(1, (os.cpu_count() or 1) // (slot_count() + 1)))
     env = {"VITEST_MAX_WORKERS": workers, **os.environ, "OMP_HEAVY_SLOT": str(index + 1)}
     rerun_env = dict(env)
-    flags = lowered_priority(args, label)
+    flags = lowered_priority(args, label, foreground)
     if sys.platform == "darwin" and flags != ["-b"]:
         os.setpriority(os.PRIO_DARWIN_PROCESS, 0, 0)
     if flags:

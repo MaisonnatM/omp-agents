@@ -4,7 +4,10 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-30
+- A build or a test in the session you are looking at now finishes much sooner on a Mac, since it no longer runs only on the slow part of the processor. Work in other sessions still gives way to it.
+- Before building a new game, agents now ask how you see it, first or third person, and what the player does, when you have not said.
 - Behind the scenes: tested with omp 19.9.0, with our own fixes to omp carried over to it.
+- Behind the scenes: the check of a new omp release gives each test its usual time, and names every test that failed.
 
 ## 2026-12-29
 - In a session's Project tab, the name of a plan step stays readable while a session works on it. The session now shows under the name when the panel is narrow.

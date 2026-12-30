@@ -15,7 +15,7 @@ description: Run servers, builds, tests, and long jobs on this Mac. Use before s
 ## Builds, tests, and browser runs
 
 - Run every build, test suite, and browser run as `python3 ~/.omp/agent/scripts/heavy.py <command>`: it waits for one of the machine's shared slots, so give the call a longer timeout.
-- `heavy.py` runs a one-argument command under `/bin/sh`, and macOS has no `timeout` binary; leave `timeout` out of its command.
+- `timeout` exists only inside omp's `bash`, since macOS has no such program: another program, such as `caffeinate`, `nohup`, or `heavy.py`, cannot start it, and the results you then read are an earlier run's. Put it first, as in `timeout 600 caffeinate -is <command>`, and leave it out of a `heavy.py` command.
 - Locally run only the tests your change affects (`vitest --changed origin/main` or the named files); full suites run in CI.
 - Never raise vitest's `--testTimeout` or `--hookTimeout`: a broken test then holds CPU for the whole timeout. Rerun a test that timed out under load alone.
 - On battery or with the lid closed, the Mac sleeps despite `caffeinate`. Run anything over 10 minutes under `caffeinate -is`, start each of its tasks only once `pmset -g batt` shows `AC Power`, and make it resumable: a rerun skips the tasks already recorded.

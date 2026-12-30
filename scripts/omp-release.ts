@@ -81,9 +81,11 @@ try {
 	const testedScope = await install(parent, tested);
 	const env = { ...process.env, OMP_PACKAGE_DIR: join(targetScope, "pi-coding-agent") };
 
-	console.log(`loading src/omp/modules.ts and running bun test against omp ${target}`);
+	console.log(`loading src/omp/modules.ts and running bun run test against omp ${target}`);
 	const moduleCheck = await run($`bun src/omp/modules.ts 2>&1`.cwd(ROOT).env(env));
-	const tests = await run($`bun test 2>&1`.cwd(ROOT).env(env));
+	// The package's script carries the time limit the tests are written for; a bare `bun test` stops each at 5 seconds.
+	const tests = await run($`bun run test 2>&1`.cwd(ROOT).env(env));
+	const failedTests = [...new Set(tests.output.split("\n").filter(line => line.startsWith("(fail) ")))];
 	const testCounts = tests.output.split("\n").filter(line => /^\s*\d+ (?:pass|fail|skip|todo)$|^Ran \d+ tests?/.test(line)).map(line => line.trim());
 
 	const sources = new Map<string, Set<Source>>();
@@ -119,10 +121,10 @@ try {
 		"",
 		"## Tests",
 		"",
-		`\`bun test\` with \`OMP_PACKAGE_DIR\` on omp ${target} ${tests.exitCode === 0 ? "passed" : `failed with exit code ${tests.exitCode}`}.`,
+		`\`bun run test\` with \`OMP_PACKAGE_DIR\` on omp ${target} ${tests.exitCode === 0 ? "passed" : `failed with exit code ${tests.exitCode}`}.`,
 		"",
 		fence("text", testCounts.join("\n")),
-		...(tests.exitCode === 0 ? [] : ["", "The last 80 lines of its output:", "", fence("text", tests.output.trimEnd().split("\n").slice(-80).join("\n"))]),
+		...(tests.exitCode === 0 ? [] : ["", "Every test that failed:", "", fence("text", failedTests.join("\n")), "", "The last 80 lines of its output:", "", fence("text", tests.output.trimEnd().split("\n").slice(-80).join("\n"))]),
 		"",
 		"## Module check",
 		"",
