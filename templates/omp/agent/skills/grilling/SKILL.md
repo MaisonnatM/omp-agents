@@ -10,7 +10,7 @@ Work the tree in **rounds**. The **frontier** is every decision whose prerequisi
 
 Ask every round through your `ask` tool when you have one, without waiting for the user to request it, so the user answers by picking an option instead of typing.
 Put the whole round in one `ask` call, one question per frontier decision.
-Follow the **Questions** rules of `APPEND_SYSTEM.md`: 60 words at most per question, nothing preselected or recommended, and a last option "I don't know".
+Follow the **Questions** rules of `APPEND_SYSTEM.md`: 60 words at most per question, nothing preselected or recommended, and "What do you recommend?" and "I don't know" as the last two options.
 Give each question two or three other options, and say each one's gain and risk in its label.
 Leave out an "Other" option, since the tool adds a free-text choice itself.
 

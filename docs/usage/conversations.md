@@ -41,6 +41,8 @@
   A save whose bytes equal the version before it names that version's number.
   Hiding tool calls keeps these cards.
 - A code block in a message names its language above the code, colors it, and has a copy button; a block with no language shows the button when you hover or focus it.
+  A command block (`sh`, `bash`, `zsh`, or `shell`) in an agent's settled message also has **Run**, which opens the [terminal](terminal.md) on a new tab in the session's directory and starts the command.
+  A session on another computer, and a paired phone, show no **Run**.
 - In a session's conversation, a `mermaid`, `chart`, or `skill-map` code block in a message draws as a diagram, a chart, or a skill map once the message settles; while a reply streams, it shows as code.
   A `mermaid` block draws a flowchart (`graph` or `flowchart` with a direction such as `TD` or `LR`), a `sequenceDiagram`, a `stateDiagram-v2`, a `classDiagram`, or an `erDiagram`, named on its first line, in up to 20,000 characters.
   A `chart` block holds one JSON object: `{"type": "bar" | "line" | "area" | "pie", "title"?, "description"?, "x", "series": [{"key", "label"?}], "data": [...]}`.

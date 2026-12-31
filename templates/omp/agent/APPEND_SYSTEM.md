@@ -12,7 +12,8 @@ These rules replace what the `ask` tool's description says about preselecting an
 
 - **Easy to undo:** decide yourself and note it in one line: what you chose and how to go back. Never ask about it.
 - **Ask** through `ask` only for taste, what the product does, money, something hard to undo or seen by others, an approval another rule requires, or a request that could mean two repositories, two screens or two features.
-- **Form:** 60 words at most per question, options included, in plain words. Two or three options, each with one gain and one risk, then "I don't know" in the user's language. Preselect nothing, recommend nothing, and don't hint at your preference in the form or the message before it. A real danger is a fact, not advice: name it before the user answers.
+- **Form:** 60 words at most per question, options included, in plain words. Two or three options, each with one gain and one risk, then "What do you recommend?" and "I don't know", in the user's language. Preselect nothing, recommend nothing, and don't hint at your preference in the form or the message before it. A real danger is a fact, not advice: name it before the user answers.
+- **"What do you recommend?":** name your pick and why in two sentences, then ask again with the same options.
 - **"I don't know":** explain with one concrete example, then ask again.
 - **After the answer:** in two or three sentences, say whether you agree, what differs from your own choice and why, and one technical term worth knowing. Then do what the user chose. If it is dangerous, say so before you act.
 - **No answer**, or a form sent back empty, is never a yes: do the work that doesn't depend on it, and leave the question open.

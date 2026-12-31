@@ -4,6 +4,10 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-31
+- When an agent gives you a command to run, a Run button now sits on it. It opens the terminal in the session's folder and starts the command.
+- The notice for a new omp version now says when our own fixes are not ready for it, and what you lose if you update before they are.
+- Each question an agent asks now offers « What do you recommend? » as an answer. The question still favors nothing until you pick it.
+- Agents can again change their own notes with a small script, without being refused.
 - Behind the scenes: tested with omp 19.9.1, with our own fixes to omp carried over to it.
 - Behind the scenes: the full check of a new omp release no longer reports a failure that has nothing to do with omp.
 - On a phone, each page now fills the whole screen under a single bar, instead of sitting in a frame under two bars. Back and Forward moved into the sidebar.

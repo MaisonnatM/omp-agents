@@ -13,7 +13,7 @@ test("a failed read of the running shells reports the failure and starts no shel
 		() => Promise.reject(new ApiError("Unauthorized")),
 		() => {
 			asked = true;
-			return "/home";
+			return { cwd: "/home" };
 		},
 		() => true,
 	);
@@ -24,7 +24,7 @@ test("a failed read of the running shells reports the failure and starts no shel
 test("only a successful empty read starts one new shell in the current directory", async () => {
 	const tabs = await readTerminalTabs(
 		() => Promise.resolve([]),
-		() => "/home",
+		() => ({ cwd: "/home" }),
 		() => false,
 	);
 	expect(tabs).toMatchObject({ state: "ready", tabs: [{ target: { cwd: "/home" }, state: { phase: "starting" } }] });
@@ -33,7 +33,7 @@ test("only a successful empty read starts one new shell in the current directory
 test("a read that lists shells reopens a tab for each and starts none", async () => {
 	const tabs = await readTerminalTabs(
 		() => Promise.resolve([running]),
-		() => "/home",
+		() => ({ cwd: "/home" }),
 		() => false,
 	);
 	expect(tabs).toEqual({ state: "ready", tabs: [restored] });
@@ -42,13 +42,13 @@ test("a read that lists shells reopens a tab for each and starts none", async ()
 test("a new shell asked for starts after the running ones, and only one when none runs", async () => {
 	const after = await readTerminalTabs(
 		() => Promise.resolve([running]),
-		() => "/home",
+		() => ({ cwd: "/home" }),
 		() => true,
 	);
 	expect(after).toMatchObject({ state: "ready", tabs: [restored, { target: { cwd: "/home" }, state: { phase: "starting" } }] });
 	const alone = await readTerminalTabs(
 		() => Promise.resolve([]),
-		() => "/home",
+		() => ({ cwd: "/home" }),
 		() => true,
 	);
 	expect(alone.state === "ready" && alone.tabs.length).toBe(1);

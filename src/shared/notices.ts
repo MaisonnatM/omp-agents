@@ -38,11 +38,12 @@ export type NoticeStatus =
 	| { state: "failed"; error: string };
 
 /**
- * An omp release newer than the one installed, a newer version of a routed model, or `commits` new commits on `branch` at
+ * An omp release newer than the one installed, with what stops working until omp-agents' own fixes are ready for it
+ * (`losses`, empty once they are), a newer version of a routed model, or `commits` new commits on `branch` at
  * origin past the commit the omp-agents server runs from its checkout, `running`.
  */
 export type UpdateSubject =
-	| { kind: "omp"; current: string; latest: string }
+	| { kind: "omp"; current: string; latest: string; losses: string[] }
 	| ({ kind: "model" } & ModelUpdate)
 	| ({ kind: "dashboard" } & DashboardCommits);
 

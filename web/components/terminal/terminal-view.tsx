@@ -6,6 +6,7 @@ import { openSocket } from "../../api";
 import { type TerminalClientMsg, type TerminalInfo, type TerminalServerMsg, terminalSocketPath } from "../../../src/shared/terminals";
 import { IS_MAC } from "../../shortcuts";
 import { PROGRAM_STATUS_OSC, parseProgramStatus, type ProgramStatus } from "../../../src/shared/program-status";
+import type { TerminalStart } from "../../terminal-requests";
 import { terminalSender } from "./terminal-socket";
 
 /** VS Code's ANSI colors, light and dark: xterm's own suit only a dark background. */
@@ -56,8 +57,8 @@ function themeOf(element: HTMLElement): ITheme {
 }
 
 interface TerminalViewProps {
-	/** The shell to attach to, or the directory to open a new one in. */
-	target: { id: string } | { cwd: string };
+	/** The shell to attach to, or the directory to open a new one in, with the command it runs first. */
+	target: { id: string } | TerminalStart;
 	/** The tab shows, so the terminal takes focus and fits its box. */
 	active: boolean;
 	onOpened: (terminal: TerminalInfo) => void;
@@ -103,6 +104,7 @@ export function TerminalView({ target, active, onOpened, onClosed, onStatus, ref
 			else {
 				send({ t: "resize", cols: terminal.cols, rows: terminal.rows });
 				latest.current.onOpened(msg.terminal);
+				if ("command" in target && target.command) ws.send(encoder.encode(`${target.command.trimEnd().replaceAll("\n", "\r")}\r`));
 			}
 		};
 		ws.onclose = () => {

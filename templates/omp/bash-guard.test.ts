@@ -424,6 +424,15 @@ describe("script edits", () => {
 		expect(checkBash("sed -i '' 's/a/b/' src/a.ts", "/tmp/copy")).toBeUndefined();
 	});
 
+	test("lets a script rewrite a session's own local:// file, and blocks an address that climbs out of it", () => {
+		for (const line of ["sed -i.bak -e 's/a/b/' local://notes.md", "f=local://notes.md\nsed -i.bak -e 's/a/b/' $f", "sed -i '' 's/a/b/' local://drafts/notes.md"]) {
+			expect(checkBash(line, "/repo"), line).toBeUndefined();
+		}
+		for (const file of ["local://../../AGENTS.md", "local://drafts/../../AGENTS.md", "local:///repo/a.ts", "local://%2e%2e/a.ts", "local://$F", "local://a.md src/a.ts"]) {
+			expect(checkBash(`sed -i.bak -e 's/a/b/' ${file}`, "/repo")?.reason, file).toContain("`edit` tool");
+		}
+	});
+
 	test("blocks a script that reaches a file outside the scratch directory through a symlink in it", () => {
 		const scratch = slashed(mkdtempSync(join(tmpdir(), "bash-guard-link-")));
 		const outside = mkdtempSync(join(homedir(), ".bash-guard-outside-"));
