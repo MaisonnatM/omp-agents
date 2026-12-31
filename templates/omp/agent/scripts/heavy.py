@@ -41,10 +41,12 @@ from load and heavy exits 0, naming them. A skipped test proves nothing, so a fi
 a variable set inside the command, which the rerun does not get, can skip the very test that failed.
 A heavy command run inside another, which finds OMP_HEAVY_SLOT set, runs at once in its parent's slot and
 priority. Exits with the command's status, 128 plus the signal's number when a signal ended it.
+Where the computer has no `timeout` program, as macOS, the command finds one on its PATH, which `heavy.py --timeout` runs.
 """
 
 from __future__ import annotations
 
+import argparse
 import ctypes
 import glob
 import json
@@ -458,7 +460,90 @@ def run(command: list[str], env: dict[str, str]) -> int:
     return 128 - status if status < 0 else status
 
 
+def with_timeout(env: dict[str, str], directory: str) -> dict[str, str]:
+    """`env` with a `timeout` program last on its PATH where there is none: the one omp's shell has is built into that
+    shell, so a command started from here cannot reach it."""
+    if WINDOWS or shutil.which("timeout", path=env.get("PATH")):
+        return env
+    folder = os.path.join(directory, "bin")
+    program = os.path.join(folder, "timeout")
+    os.makedirs(folder, exist_ok=True)
+    # Another heavy command may start the program meanwhile, so it appears under its name only once written in full.
+    draft = f"{program}.{os.getpid()}"
+    with open(draft, "w", encoding="utf-8") as file:
+        file.write(f'#!/bin/sh\nexec {shlex.join([sys.executable, os.path.abspath(__file__), "--timeout"])} "$@"\n')
+    os.chmod(draft, 0o755)
+    os.replace(draft, program)
+    return {**env, "PATH": f"{env.get('PATH') or os.defpath}{os.pathsep}{folder}"}
+
+
+def duration(text: str) -> float:
+    found = re.fullmatch(r"(\d+\.?\d*|\.\d+)([smhd]?)", text)
+    if not found:
+        raise argparse.ArgumentTypeError(f"invalid time interval '{text}'")
+    return float(found[1]) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}[found[2]]
+
+
+def signal_number(text: str) -> int:
+    try:
+        return int(text) if text.isdigit() else signal.Signals[f"SIG{text.upper().removeprefix('SIG')}"].value
+    except KeyError:
+        raise argparse.ArgumentTypeError(f"invalid signal '{text}'") from None
+
+
+def timeout(args: list[str]) -> int:
+    """GNU `timeout`: runs a command, stops it and what it started once the duration is over, and then exits 124."""
+    parser = argparse.ArgumentParser(prog="timeout")
+    parser.add_argument("-k", "--kill-after", type=duration)
+    parser.add_argument("-s", "--signal", type=signal_number, default=signal.SIGTERM)
+    parser.add_argument("--preserve-status", action="store_true")
+    parser.add_argument("--foreground", action="store_true")
+    parser.add_argument("duration", type=duration)
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    options = parser.parse_args(args)
+    if not options.command:
+        parser.error("missing command")
+    # A process group of its own lets one signal reach the command and everything it started.
+    if not options.foreground and os.getpgrp() != os.getpid():
+        os.setpgid(0, 0)
+
+    def send(number: int) -> None:
+        if options.foreground:
+            child.send_signal(number)
+            return
+        if number != signal.SIGKILL:
+            signal.signal(number, signal.SIG_IGN)
+        os.killpg(0, number)
+
+    try:
+        child = subprocess.Popen(options.command)
+    except FileNotFoundError:
+        print(f"timeout: failed to run command '{options.command[0]}': No such file or directory", file=sys.stderr)
+        return 127
+    except PermissionError:
+        print(f"timeout: failed to run command '{options.command[0]}': Permission denied", file=sys.stderr)
+        return 126
+    for forwarded in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(forwarded, lambda number, _frame: send(number))
+    expired = False
+    try:
+        status = child.wait(options.duration or None)
+    except subprocess.TimeoutExpired:
+        expired = True
+        send(options.signal)
+        try:
+            status = child.wait(options.kill_after or None)
+        except subprocess.TimeoutExpired:
+            send(signal.SIGKILL)
+            status = child.wait()
+    if expired and not options.preserve_status:
+        return 124
+    return 128 - status if status < 0 else status
+
+
 def main(args: list[str]) -> int:
+    if args[:1] == ["--timeout"]:
+        return timeout(args[1:])
     if not args or args[0] in ("-h", "--help"):
         print(__doc__.strip(), file=sys.stderr)
         return 0 if args else 2
@@ -476,7 +561,7 @@ def main(args: list[str]) -> int:
         return 130
     # Every slot, the reserved one included, may run vitest at once: splitting the cores keeps the total at or under them.
     workers = "1" if pressure != "normal" else str(max(1, (os.cpu_count() or 1) // (slot_count() + 1)))
-    env = {"VITEST_MAX_WORKERS": workers, **os.environ, "OMP_HEAVY_SLOT": str(index + 1)}
+    env = with_timeout({"VITEST_MAX_WORKERS": workers, **os.environ, "OMP_HEAVY_SLOT": str(index + 1)}, directory)
     rerun_env = dict(env)
     flags = lowered_priority(args, label, foreground)
     if sys.platform == "darwin" and flags != ["-b"]:

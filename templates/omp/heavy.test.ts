@@ -41,6 +41,17 @@ function heavyEnv(dir: string, slots: number, extra: Record<string, string> = {}
 	};
 }
 
+test.skipIf(process.platform === "win32")("a heavy command finds timeout, which stops what the command started and keeps its status", () => {
+	const dir = scratch();
+	const started = Date.now();
+	const child = Bun.spawnSync(
+		[PYTHON, HEAVY, `timeout 0.5 sh -c 'sleep 30; echo late'; echo $?; timeout 20s sh -c 'exit 3'; echo $?; timeout -k 1 20 no-such-program 2>/dev/null; echo $?`],
+		{ env: { ...heavyEnv(dir, 1), PATH: `${dirname(Bun.which(PYTHON)!)}:/usr/bin:/bin:/usr/sbin:/sbin` } },
+	);
+	expect(child.stdout.toString()).toBe("124\n3\n127\n");
+	expect(Date.now() - started).toBeLessThan(20_000);
+});
+
 /** What `expression` evaluates to, as JSON, in a python3 that imported heavy.py's functions, with `data` the input. */
 function python(expression: string, input: unknown = null, env: Record<string, string> = {}): unknown {
 	const code = `import json, sys; sys.path.insert(0, sys.argv[1]); from heavy import *; data = json.load(sys.stdin); print(json.dumps(${expression}))`;
