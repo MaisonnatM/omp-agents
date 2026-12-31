@@ -535,6 +535,9 @@ const SCRATCH = /^(?:[A-Z]:)?(?:\/tmp\/|\/private\/tmp\/|(?:\/private)?\/var\/fo
 /** The temporary directory of Windows, which lies under the user's home, written with `/`. */
 const WINDOWS_TEMP = process.platform === "win32" ? `${resolve(tmpdir()).replaceAll(sep, "/")}/` : undefined;
 
+/** A session's own scratch file, `local://<name>`, which lies in no repository; one with `..`, an escape, or an empty name is not. */
+const SESSION_SCRATCH = /^local:\/\/(?!.*\.\.)[\w@+=:,.-][\w@+=:,./-]*$/;
+
 const inScratch = (path: string) => SCRATCH.test(path) || (WINDOWS_TEMP !== undefined && path.startsWith(WINDOWS_TEMP));
 
 /** Where a write to `path` lands once the symlinks of the part that exists are followed. */
@@ -568,6 +571,7 @@ const redirects = (line: string): boolean => /[|>]/.test(line.replace(/'[^']*'|"
 
 /** Whether a script in `line` may rewrite `file`, named from `dir`, in place: a scratch file, or one `outsideRepos` when the script is `plain`, known to write only that file, and `line` holds no `..`, which could climb out of a symlinked folder unseen, and no redirect or pipe outside quotes, which could write another; one that an unknown `dir`, a variable, a glob, `~user`, or a symlink out of those directories decides is not. */
 function mayRewrite(line: string, plain: boolean, dir: string | null, file: string): boolean {
+	if (SESSION_SCRATCH.test(file)) return true;
 	// `within` gives Windows paths with backslashes; on other systems one in a path is an escape or part of a name.
 	const path = file === "/dev/null" ? file : (within(dir, file)?.replaceAll(sep, "/") ?? null);
 	if (path === null || /[$`*?[{\\]|\/~/.test(path)) return false;
