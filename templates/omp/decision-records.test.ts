@@ -83,7 +83,8 @@ describe("decision records", () => {
 		writeFileSync(join(root, "a.ts"), "");
 		mkdirSync(join(root, "src"));
 		expect(changedFiles("write", { path: "web/a.ts" }, root)).toEqual([join(root, "web/a.ts")]);
-		expect(changedFiles("edit", { input: `[${root}/web/b.ts#1A2B]\nPUT 1.=1:\n+x\n[web/c.ts#FFFF]\nREM` }, root)).toEqual([join(root, "web/b.ts"), join(root, "web/c.ts")]);
+		// omp lists the files of an edit itself, whatever the edit's format.
+		expect(changedFiles("edit", { input: "@@:open web/b.ts\n@@:open web/c.ts", paths: [join(root, "web/b.ts"), "web/c.ts"] }, root)).toEqual([join(root, "web/b.ts"), join(root, "web/c.ts")]);
 		expect(changedFiles("ast_edit", { paths: ["a.ts", "src", "src/**/*.ts", "missing.ts"] }, root)).toEqual([join(root, "a.ts")]);
 		expect(changedFiles("write", { path: "local://note.md" }, root)).toEqual([]);
 	});

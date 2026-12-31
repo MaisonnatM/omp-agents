@@ -45,6 +45,13 @@ test("an image a command of the same response writes opens, and the wait stops w
 	expect(await never.result).toBeUndefined();
 });
 
+test("a read of an image that was there before it started keeps its own error", async () => {
+	writeFileSync(join(dir, "huge.png"), Buffer.from(PNG, "base64"));
+	// A real pause: the file's change time comes from the disk's clock, which no fake timer moves.
+	await Bun.sleep(20);
+	expect(await failedRead("huge.png", { jobs: ["bash"], start: [["r", "read"]] }).result).toBeUndefined();
+});
+
 test("an image nobody makes fails at once", async () => {
 	const started = Date.now();
 	expect(await failedRead("none.png", {}).result).toBeUndefined();

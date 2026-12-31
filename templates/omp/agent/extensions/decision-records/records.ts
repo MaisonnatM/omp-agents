@@ -88,15 +88,12 @@ export function noteFor(rel: string, records: GoverningRecord[]): string {
 	].join("\n");
 }
 
-/** The absolute files a successful `edit`, `write`, or `ast_edit` call changed: paths, hashline `[path#TAG]` headers, and `ast_edit`'s plain file paths, not its globs or directories. */
+/** The absolute files a successful `edit`, `write`, or `ast_edit` call changed: `write`'s `path`, the `paths` omp lists for every `edit`, and `ast_edit`'s plain file paths, not its globs or directories. */
 export function changedFiles(tool: string, input: Record<string, unknown>, cwd: string): string[] {
-	const paths: string[] = [];
-	if (typeof input.path === "string") paths.push(input.path);
-	if (tool === "edit" && typeof input.input === "string") for (const match of input.input.matchAll(/^\[(.+)#[0-9A-Fa-f]{4}\]$/gm)) if (match[1]) paths.push(match[1]);
-	if (tool === "ast_edit" && Array.isArray(input.paths)) for (const path of input.paths) if (typeof path === "string" && !GLOB_CHARS.test(path)) paths.push(path);
+	const paths: unknown[] = Array.isArray(input.paths) ? input.paths : [input.path];
 	const home = process.env.HOME;
 	return paths
-		.filter(path => !path.includes("://"))
+		.filter((path): path is string => typeof path === "string" && !path.includes("://") && (tool !== "ast_edit" || !GLOB_CHARS.test(path)))
 		.map(path => resolve(cwd, home ? path.replace(/^~(?=\/)/, home) : path))
 		.filter(file => tool !== "ast_edit" || statSync(file, { throwIfNoEntry: false })?.isFile());
 }
