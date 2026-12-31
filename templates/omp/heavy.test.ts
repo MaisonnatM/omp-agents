@@ -34,6 +34,8 @@ function heavyEnv(dir: string, slots: number, extra: Record<string, string> = {}
 		OMP_HEAVY_LOAD_FILE: join(dir, "load"),
 		OMP_HEAVY_SWAPIN_FILE: join(dir, "swapins"),
 		OMP_HEAVY_PRIORITY: "",
+		// A full run started with OMP_HEAVY_SUITE=1 would otherwise make every command here a suite, which waits for another suite, not a slot.
+		OMP_HEAVY_SUITE: "",
 		OMP_HEAVY_QOS: "default",
 		...extra,
 	};

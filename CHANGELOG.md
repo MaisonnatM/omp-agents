@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-31
 - Behind the scenes: tested with omp 19.9.1, with our own fixes to omp carried over to it.
+- Behind the scenes: the full check of a new omp release no longer reports a failure that has nothing to do with omp.
 
 ## 2026-12-30
 - A build or a test in the session you are looking at now finishes much sooner on a Mac, since it no longer runs only on the slow part of the processor. Work in other sessions still gives way to it.
