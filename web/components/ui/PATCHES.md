@@ -123,6 +123,8 @@ This list holds every change the dashboard makes to them, so an upgrade is a mer
 - `ui/permission-request.tsx` comes from affectUI's Permission Request (Clean), restyled the same way, on the app's `Button`; the answer card draws omp's tool approval with it, which reaches the dashboard as a select whose title starts `Allow tool:`.
   It is drawn on `ui/approval-card.tsx`'s tray: the title asks "Allow <tool>?", the reason or origin sits under it, the command fills the card, and the foot has Deny then one button per allow choice, Allow once primary, each with its number key; it drops the avatar, the segmented scopes, the risk tag, the per-item preview rows, and the resolved state.
 - `ui/command.tsx`: `CommandShortcut` drops the registry's `tracking-widest`.
+- `ui/button.tsx` and `ui/sidebar-menu.tsx`: under a coarse pointer, buttons grow to 32 to 44px and take taps 4px above and below, and the sidebar's rows are 44px tall with 15px text, sizes a finger can hit; `ui/sidebar-group.tsx`'s header actions and `ui/select.tsx`'s trigger grow to 36px there.
+- `ui/sidebar-group.tsx`: a group that does not collapse, such as a Workspace with no session, also draws its `headerActions`.
 - `ui/file-thumbnail.tsx`: the extension badge shows the extension as written, not in capitals.
 - `ui/message-scroller.tsx`: the scroll button leaves in 150ms instead of the registry's 400ms, faster than it enters.
 - `ui/code-block.tsx`: the copy button has a tooltip, **Copy** then **Copied**, at the quick tooltip delay.

@@ -1,7 +1,7 @@
 /** `DashboardSidebar`, one of the dashboard's two sidebars, resizable and closeable; `useSidebarPanels` keeps both panels' state and `SidebarToggle` shows or hides one. */
 import { IconSidebarHiddenLeftWide, IconSidebarHiddenRightWide, IconSidebarSimpleLeftWide, IconSidebarSimpleRightWide } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
-import { createContext, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, type TouchEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Sidebar, type SidebarSide } from "@/components/ui/sidebar";
@@ -29,6 +29,8 @@ const STEP = 16;
 const FLOATING_TAP_STRIP = 46;
 /** The show and hide motion: a drawer's curve, fast out of the gate and settling without overshoot. */
 const MOTION_MS = 260;
+/** How far left a finger swipes, in px, to close the floating Sessions sidebar. */
+const SWIPE_CLOSE = 60;
 const MOTION = "ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none";
 
 interface SidebarSpec {
@@ -167,8 +169,8 @@ export function SidebarToggle({ side, open, onToggle }: SidebarToggleProps) {
 				{...activityControl(side === "left" ? "sidebar.left.toggle" : "sidebar.right.toggle")}
 				variant="ghost"
 				size="icon-compact"
-				// On a touch screen the left toggle, alone in its corner, also takes taps up to 8px outside its 28px box, the 44px a finger needs; the right one sits among the header's buttons, whose taps that margin would take.
-				className={cn("shrink-0 text-muted-foreground", side === "left" && "pointer-coarse:after:absolute pointer-coarse:after:-inset-2")}
+				// On a touch screen the left toggle, alone in its corner, also takes taps up to 4px outside its 36px box, the 44px a finger needs; the right one sits among the header's buttons, whose taps that margin would take.
+				className={cn("shrink-0 text-muted-foreground", side === "left" && "pointer-coarse:after:-inset-1")}
 				aria-label={`${name} sidebar`}
 				aria-expanded={open}
 				aria-controls={id}
@@ -278,23 +280,43 @@ export function DashboardSidebar({ side, panel, onResize, onToggle, address, cla
 	// While a resize drag runs: a page in a `<webview>`, the Browser's, would take the pointer from the handle's capture once it crosses into it.
 	const [dragging, setDragging] = useState(false);
 	const sliding = !panel.floating && moving;
+	// A floating sidebar slides over the page in place of taking width from it; `starting:` gives its first frame, since a closed one is hidden.
+	const offscreen = side === "left" ? "-translate-x-full starting:-translate-x-full" : "translate-x-full starting:translate-x-full";
+	const floatingClass = cn("absolute inset-y-0 z-40 transition-[translate] shadow-xl", MOTION, side === "left" ? "left-0 bg-sidebar starting:-translate-x-full" : "right-0 bg-background starting:translate-x-full", !panel.open && offscreen);
+	// A swipe back toward its edge closes the Sessions sidebar; the details sidebar has rows of tabs that scroll sideways under the same finger.
+	const swipeStart = useRef<{ x: number; y: number } | null>(null);
+	const swipe = floatingOpen && side === "left" && {
+		onTouchStart: (event: TouchEvent) => {
+			const touch = event.touches[0];
+			swipeStart.current = touch && event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
+		},
+		onTouchEnd: (event: TouchEvent) => {
+			const start = swipeStart.current;
+			const touch = event.changedTouches[0];
+			swipeStart.current = null;
+			if (!start || !touch) return;
+			const left = start.x - touch.clientX;
+			if (left > SWIPE_CLOSE && left > 2 * Math.abs(touch.clientY - start.y)) onToggle();
+		},
+	};
 	return (
 		<div className={cn("relative h-full shrink-0", className, sliding && cn("transition-[width]", MOTION))} style={{ width: panel.open && !panel.floating ? panel.width : 0, transitionDuration: `${MOTION_MS}ms` }}>
-			{floatingOpen && <button type="button" aria-label={`Hide the ${SIDEBARS[side].name.toLowerCase()} sidebar`} className="fixed inset-0 z-30 cursor-default bg-scrim/20" onClick={onToggle} />}
+			{floatingOpen && <button type="button" aria-label={`Hide the ${SIDEBARS[side].name.toLowerCase()} sidebar`} className="fixed inset-0 z-30 cursor-default bg-scrim/20 transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none" onClick={onToggle} />}
 			{/* The content stays put against the outer edge while the width slides; the toggle sits outside it, so a closed sidebar's toggle is not clipped. */}
 			<div className={cn("flex h-full", side === "right" && "justify-end", !panel.floating && (!panel.open || moving) && "overflow-hidden")}>
 				{/* Closing, it turns inert at once so focus and clicks leave it, and hidden once the width has slid shut. */}
 				<Sidebar
 					id={id}
 					side={side}
-					hidden={!panel.open && !sliding}
+					{...swipe}
+					hidden={!panel.open && !moving}
 					inert={!panel.open}
-					className={cn(panel.floating ? cn("absolute inset-y-0 z-40 shadow-xl", side === "left" ? "left-0 bg-sidebar" : "right-0 bg-background") : "relative", "h-full", dragging && "[&_webview]:pointer-events-none")}
+					className={cn(panel.floating ? floatingClass : "relative", "h-full", dragging && "[&_webview]:pointer-events-none")}
 					panelClassName={panel.floating ? undefined : panelStyle}
-					style={{ width: panel.width }}
+					style={{ width: panel.width, transitionDuration: panel.floating ? `${MOTION_MS}ms` : undefined }}
 				>
 					<SidebarOpen.Provider value={panel.open}>{children}</SidebarOpen.Provider>
-					<SidebarResizeHandle side={side} width={panel.width} max={panel.max} onWidth={onResize} onDragging={setDragging} />
+					{!panel.floating && <SidebarResizeHandle side={side} width={panel.width} max={panel.max} onWidth={onResize} onDragging={setDragging} />}
 				</Sidebar>
 			</div>
 			{edgeToggle && (
@@ -302,13 +324,20 @@ export function DashboardSidebar({ side, panel, onResize, onToggle, address, cla
 					className={cn(
 						"absolute top-[calc((var(--window-header-height)-1.75rem)/2)] flex items-center gap-0.5 [-webkit-app-region:no-drag]",
 						// A closed sidebar leaves no strip: its toggle floats over the header's left end, past the desktop app's window buttons, which `WindowHeader` keeps clear.
-						floatingOpen ? "z-50" : panel.floating ? "left-[9px] z-20" : panel.open ? "right-[9px] z-10" : "left-[calc(env(titlebar-area-x,0px)+9px)] z-20",
+						"handheld:top-[calc((var(--window-header-height)-2.25rem)/2)]",
+						floatingOpen ? "z-50 -translate-x-full transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none" : panel.floating ? "left-[9px] z-20 handheld:left-1.5" : panel.open ? "right-[9px] z-10" : "left-[calc(env(titlebar-area-x,0px)+9px)] z-20",
 					)}
-					style={floatingOpen ? { left: panel.width - 9 - 28 } : undefined}
+					// Remounts as a floating sidebar opens, so the buttons fade in at its far edge instead of jumping there.
+					key={floatingOpen ? "floating" : "edge"}
+					style={floatingOpen ? { left: panel.width - 9 } : undefined}
 				>
 					<SidebarToggle side={side} open={panel.open} onToggle={onToggle} />
-					{/* A docked sidebar holds back and forward at its right edge; otherwise `WindowHeader` shows them. */}
-					{panel.open && !panel.floating && <HistoryButtons />}
+					{/* A docked sidebar, or a phone's open one, holds back and forward at its right edge; otherwise `WindowHeader` shows them. */}
+					{panel.open && (
+						<div className={cn(panel.floating && "hidden handheld:block")}>
+							<HistoryButtons />
+						</div>
+					)}
 				</div>
 			)}
 		</div>

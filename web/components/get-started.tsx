@@ -225,7 +225,7 @@ export function GetStarted({ route, vacantHome, firstSession, rosterError, onClo
 				<DialogBackdrop className="data-ending-style:animate-out data-ending-style:fade-out-0 data-open:animate-in data-open:fade-in-0" />
 				<DialogContent
 					initialFocus={() => document.getElementById(titleId)}
-					className="fixed top-1/2 left-1/2 z-50 flex h-[min(42rem,calc(100vh-2rem))] w-[min(56rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl outline-hidden data-ending-style:animate-out data-ending-style:fade-out-0 data-ending-style:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 motion-reduce:animate-none"
+					className="fixed top-1/2 left-1/2 z-50 flex h-[min(42rem,calc(100dvh-2rem))] w-[min(56rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl outline-hidden data-ending-style:animate-out data-ending-style:fade-out-0 data-ending-style:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 motion-reduce:animate-none"
 				>
 					<DialogTitle className="sr-only">Set up omp agents</DialogTitle>
 					{place === "welcome" ? (

@@ -34,10 +34,10 @@ const THEME_OPTIONS: Record<Theme, [string, IconComponent]> = {
 
 function ActivitySwitch({ label, shortcut, checked, onToggle }: { label: string; shortcut?: ShortcutId; checked: boolean; onToggle: () => void }) {
 	return (
-		<label className="flex w-fit cursor-pointer items-center gap-2 text-xs">
+		<label className="flex w-fit cursor-pointer items-center gap-2 text-xs pointer-coarse:min-h-10 pointer-coarse:text-sm">
 			<ToggleSwitch checked={checked} onCheckedChange={onToggle} />
 			{label}
-			{shortcut && <span className="text-muted-foreground">{shortcutKeys(shortcut)}</span>}
+			{shortcut && <span className="text-muted-foreground pointer-coarse:hidden">{shortcutKeys(shortcut)}</span>}
 		</label>
 	);
 }

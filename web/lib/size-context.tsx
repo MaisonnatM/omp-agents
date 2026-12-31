@@ -64,9 +64,9 @@ const sizeMap: Record<SizeVariant, SizeClasses> = {
   // so the whole control shrinks together, not just its box.
   compact: {
     variant: "compact",
-    control: "h-7",
+    control: "h-7 pointer-coarse:h-9",
     controlHeight: 28,
-    segmentItem: "h-6",
+    segmentItem: "h-6 pointer-coarse:h-8",
     segmentPad: "p-0.5",
     text: "text-[12px]",
     px: "px-2.5",

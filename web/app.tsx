@@ -266,11 +266,11 @@ export function App() {
 				<ScheduledSends.Provider value={state.scheduled}>
 					<OpenProjectsContext.Provider value={projects}>
 					<SessionListsContext.Provider value={sessions}>
-						<div className="relative isolate flex h-svh flex-col bg-sidebar">
+						<div className="relative isolate flex h-svh flex-col bg-sidebar handheld:h-dvh handheld:overflow-x-clip handheld:bg-background handheld:pt-[env(safe-area-inset-top)] handheld:pr-[env(safe-area-inset-right)] handheld:pb-[env(safe-area-inset-bottom)] handheld:pl-[env(safe-area-inset-left)]">
 							<ThemeBackdrop />
 							{/* The sidebar runs the window's height; the page and the details sidebar, each an inset panel on the sidebar's color, sit right of it, under the header while the sidebar is closed. */}
 							<SidebarProvider
-								className="group/window grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[var(--page-top)_minmax(0,1fr)] pr-1.5 pb-1.5 [grid-template-areas:'sidebar_header_header'_'sidebar_page_details']"
+								className="group/window grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[var(--page-top)_minmax(0,1fr)] pr-1.5 pb-1.5 [grid-template-areas:'sidebar_header_header'_'sidebar_page_details'] handheld:p-0"
 							>
 								<DashboardSidebar side="left" className="[grid-area:sidebar]" panel={sidebars.panels.left} onResize={width => sidebars.resize("left", width)} onToggle={() => toggleSidebar("left")} address={address}>
 									<AppSidebar
@@ -293,7 +293,7 @@ export function App() {
 									/>
 								</DashboardSidebar>
 								<WindowHeader className="[grid-area:header]" />
-								<SidebarInset className={cn("inset-panel [grid-area:page] group-has-[#sessions-sidebar[inert]]/window:ml-1.5", (detailsView || pageProject) && !inboxHost && sidebars.panels.right.open && !sidebars.panels.right.floating && "rounded-r-none border-r-0")}>
+								<SidebarInset className={cn("inset-panel [grid-area:page] group-has-[#sessions-sidebar[inert]]/window:ml-1.5 handheld:ml-0! handheld:rounded-none handheld:border-0 handheld:shadow-none", (detailsView || pageProject) && !inboxHost && sidebars.panels.right.open && !sidebars.panels.right.floating && "rounded-r-none border-r-0")}>
 									<div ref={pageArea} className="flex min-h-0 flex-1">
 										{listPage && placement?.at === "column" && (
 											<PageListColumn label={pageListLabel(listPage)} max={placement.max}>

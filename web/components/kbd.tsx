@@ -3,13 +3,13 @@ import { cn } from "@/lib/utils";
 import { type ShortcutId, shortcutLabels } from "../shortcuts";
 
 const SIZE = {
-	sm: "h-4 min-w-4 rounded-[4px] px-1 text-[10.5px]",
+	sm: "h-4 min-w-4 rounded-[4px] px-1 text-[10.5px] pointer-coarse:hidden",
 	md: "h-5 min-w-5 rounded-[5px] px-[5px] text-xs",
 };
 
 /**
  * A key chip, as Settings › Keyboard and the command menu draw them: a tint of the text's own color with a hairline
- * edge, so it reads on any surface, the inverted tooltip's too. `sm` sits in menus and hints, `md` in lists.
+ * edge, so it reads on any surface, the inverted tooltip's too. `sm` sits in menus and hints, and hides on a touch screen, which has no keys to press; `md` sits in lists.
  */
 export function Kbd({ size = "md", className, ...props }: ComponentProps<"kbd"> & { size?: keyof typeof SIZE }) {
 	return (

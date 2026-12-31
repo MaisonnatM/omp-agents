@@ -1,5 +1,5 @@
 /** `ListSplit`, a page's list on the left and its open item on the right with a draggable divider, plus the item's top bar. */
-import { IconChevronDownSmall, IconChevronTopSmall, IconCrossMedium } from "central-icons";
+import { IconChevronDownSmall, IconChevronLeftSmall, IconChevronTopSmall, IconCrossMedium } from "central-icons";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { useLayoutEffect, useRef } from "react";
 import type { IconComponent } from "@/lib/icon-context";
@@ -11,6 +11,7 @@ import { activityControl } from "../activity";
 import { type ShortcutId, shortcutLabels } from "../shortcuts";
 import { useStoredState } from "../stored-state";
 import { Separator, useDragSeparator } from "./drag-separator";
+import { usePhoneWidth } from "../use-phone-width";
 
 const DEFAULT_WIDTH = 440;
 const MIN_LIST = 300;
@@ -55,16 +56,18 @@ export function BarButton({ action }: { action: BarAction }) {
 	return <Tooltip content={action.label} shortcut={action.shortcut && shortcutLabels(action.shortcut)} disabled={disabled}>{button}</Tooltip>;
 }
 
-/** The narrow bar of a split's open item: a `leading` slot, the previous and next controls, optional `children`, and the close control. */
+/** The narrow bar of a split's open item: a `leading` slot, the previous and next controls, optional `children`, and the close control, which on a phone, where the item replaces the list, is a back arrow at the left. */
 export function DetailBar({ leading, previous, next, children, close }: { leading?: ReactNode; previous: BarAction; next: BarAction; children?: ReactNode; close: BarAction }) {
+	const phone = usePhoneWidth();
 	return (
-		<div className="sticky top-0 z-10 flex h-11 items-center gap-1 border-b border-border bg-background/95 px-4 backdrop-blur">
+		<div className="sticky top-0 z-10 flex h-11 items-center gap-1 border-b border-border bg-background/95 px-4 backdrop-blur max-phone:px-1.5">
+			{phone && <BarButton action={{ ...close, icon: <IconChevronLeftSmall /> }} />}
 			{leading !== undefined && <div className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{leading}</div>}
 			{leading === undefined && <div className="flex-1" />}
 			<BarButton action={previous} />
 			<BarButton action={next} />
 			{children}
-			<BarButton action={close} />
+			{!phone && <BarButton action={close} />}
 		</div>
 	);
 }

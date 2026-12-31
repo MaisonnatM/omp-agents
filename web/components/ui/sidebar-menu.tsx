@@ -288,13 +288,13 @@ const SidebarMenuButton = forwardRef<HTMLButtonElement, SidebarMenuButtonProps>(
       dot ?? (status ? (status === "idle" ? "ring" : "filled") : undefined);
     const heightClass =
       size === "sm" || size === "short"
-        ? "h-7"
+        ? "h-7 pointer-coarse:h-11"
         : size === "lg"
           ? "h-12"
           : sizeClasses.variant === "compact"
-            ? "h-7"
-            : "h-8";
-    const textClass = size === "sm" ? "text-[12px]" : sizeClasses.text;
+            ? "h-7 pointer-coarse:h-11"
+            : "h-8 pointer-coarse:h-11";
+    const textClass = cn(size === "sm" ? "text-[12px]" : sizeClasses.text, "pointer-coarse:text-[15px]");
 
     // Roving tabindex: the active rows' buttons are the menu's tab stops; with
     // no active row, the menu's first row keeps it keyboard-reachable.
@@ -426,6 +426,7 @@ const SidebarMenuAction = forwardRef<HTMLButtonElement, SidebarMenuActionProps>(
           "absolute right-1.5 z-10 flex size-6 items-center justify-center text-muted-foreground outline-none",
           "group-has-[>[data-sidebar=menu-badge]]/menu-item:right-8.5",
           sizeClasses.variant === "compact" ? "top-0.5" : "top-1",
+          "pointer-coarse:top-1 pointer-coarse:size-9",
           "hover:bg-hover hover:text-foreground transition-[color,background-color,opacity] duration-80",
           "focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]",
           // One icon size across the sidebar: row actions match the leading

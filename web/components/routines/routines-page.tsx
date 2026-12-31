@@ -178,7 +178,7 @@ export function RoutinesPage(props: RoutinesPageProps) {
 			/>
 			<div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", listing && "max-md:hidden")}>
 				{!listing && (
-					<a href={hashForRoutines(filter)} className="flex items-center gap-1 border-b border-border px-3 py-2 text-sm text-muted-foreground hover:text-foreground md:hidden">
+					<a href={hashForRoutines(filter)} className="flex items-center gap-1 border-b border-border px-3 py-2 text-sm text-muted-foreground hover:text-foreground md:hidden handheld:min-h-(--page-header-height) handheld:pl-[calc(0.75rem+var(--sidebar-toggle-clearance))] handheld:text-base">
 						<IconChevronLeftSmall className="size-4" />
 						Routines
 					</a>

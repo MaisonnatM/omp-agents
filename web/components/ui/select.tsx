@@ -33,7 +33,7 @@ function SelectTrigger({
   return (
     <SelectPrimitiveTrigger
       className={cn(
-        "flex h-7 w-fit items-center justify-between gap-1.5 rounded-md border border-border bg-background pr-1.5 pl-2 text-sm whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-placeholder:text-muted-foreground data-open:bg-accent",
+        "flex h-7 pointer-coarse:h-9 w-fit items-center justify-between gap-1.5 rounded-md border border-border bg-background pr-1.5 pl-2 text-sm whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-placeholder:text-muted-foreground data-open:bg-accent",
         className
       )}
       {...props}

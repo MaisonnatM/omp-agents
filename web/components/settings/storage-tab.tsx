@@ -147,7 +147,7 @@ function ConfirmDialog({ open, onOpenChange, chosen, sandboxes, label, onConfirm
 	return (
 		<Dialog open={open} onOpenChange={next => onOpenChange(next)}>
 			<DialogBackdrop />
-			<DialogContent className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-lg border border-border bg-background p-5 text-foreground shadow-md">
+			<DialogContent className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-lg border border-border bg-background p-5 text-foreground shadow-md">
 				<DialogTitle className="text-base font-medium">Clean up these files?</DialogTitle>
 				<DialogDescription className="mt-1 text-sm text-muted-foreground">
 					Cleanup runs one step at a time. Stopping waits for the current step to finish. Deleted files cannot be restored by the dashboard.

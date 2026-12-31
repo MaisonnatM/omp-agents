@@ -26,12 +26,12 @@ export function HistoryButtons() {
 	);
 }
 
-/** The row above the page, which drags the desktop window and holds Back and Forward beside a closed sidebar's toggle. A docked open sidebar holds all three, so the row shrinks to the page's margin (`--page-top`) and the page takes its height. */
+/** The row above the page, which drags the desktop window and holds Back and Forward beside a closed sidebar's toggle. A docked open sidebar holds all three, so the row shrinks to the page's margin (`--page-top`) and the page takes its height. A phone has no such row: its open sidebar holds Back and Forward. */
 export function WindowHeader({ className }: { className?: string }) {
 	return (
 		<div
 			className={cn(
-				"flex h-(--page-top) min-w-0 items-center gap-1 select-none [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]",
+				"flex h-(--page-top) min-w-0 items-center gap-1 select-none handheld:hidden [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]",
 				// A closed sidebar's toggle sits over the row's left end, past the desktop window's buttons.
 				"phone:group-has-[#sessions-sidebar[inert]]/window:pl-[calc(env(titlebar-area-x,0px)+var(--sidebar-toggle-clearance))] max-phone:pl-[max(var(--sidebar-toggle-clearance),env(titlebar-area-x,0px))]",
 				className,

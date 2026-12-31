@@ -202,7 +202,7 @@ function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, pr
 	const { waiting, rollup } = groupAttention(group.hosts);
 	const filled = rows + projectCount > 0;
 	const newSession = (
-		<SidebarGroupActions className="top-0 flex h-7 items-center opacity-0 group-hover/workspace:opacity-100 focus-within:opacity-100">
+		<SidebarGroupActions className="top-0 flex h-7 items-center opacity-0 group-hover/workspace:opacity-100 focus-within:opacity-100 pointer-coarse:h-11 pointer-coarse:opacity-100 pointer-coarse:*:h-11">
 			<SidebarGroupAction aria-label={`New session in ${name}`} onClick={() => openNewSession({ cwd: group.workspace.cwd })}>
 				<IconPlusSmall />
 			</SidebarGroupAction>
@@ -210,7 +210,7 @@ function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, pr
 	);
 	const label = (
 		<ContextMenu>
-			<ContextMenuTrigger render={<SidebarGroupLabel icon={filled && open ? IconFolderOpen : IconFolder1} className="h-7 text-[13px] text-foreground/85 hover:text-foreground" />}>
+			<ContextMenuTrigger render={<SidebarGroupLabel icon={filled && open ? IconFolderOpen : IconFolder1} className="h-7 text-[13px] text-foreground/85 hover:text-foreground pointer-coarse:h-11 pointer-coarse:text-[15px]" />}>
 				<Tooltip content={group.workspace.cwdDisplay} side="right">
 					<span className="min-w-0 truncate">{name}</span>
 				</Tooltip>
@@ -252,14 +252,14 @@ interface MachineFolderProps {
 
 /** The flag before a project's name, which turns into a chevron on hover and folds the project's rows; a project with no `rows` keeps the flag alone. Sits in a `group/project` box. */
 function ProjectFold({ name, rows, open, onOpenChange }: { name: string; rows: number; open: boolean; onOpenChange: () => void }) {
-	if (rows === 0) return <IconFlag1 aria-hidden className="pointer-events-none absolute top-[7px] left-[9px] size-3.5 text-muted-foreground/70" />;
+	if (rows === 0) return <IconFlag1 aria-hidden className="pointer-events-none absolute top-[7px] left-[9px] pointer-coarse:top-[15px] size-3.5 text-muted-foreground/70" />;
 	return (
 		<button
 			type="button"
 			aria-label={`${open ? "Fold" : "Unfold"} ${name}`}
 			aria-expanded={open}
 			onClick={onOpenChange}
-			className="absolute top-0.5 left-1 flex size-6 items-center justify-center rounded-md text-muted-foreground/70 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]"
+			className="absolute top-0.5 left-1 pointer-coarse:top-2.5 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2.5 pointer-coarse:after:inset-x-0 flex size-6 items-center justify-center rounded-md text-muted-foreground/70 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]"
 		>
 			{open && <IconFlag1 aria-hidden className="size-3.5 group-hover/project:hidden group-has-[button:focus-visible]/project:hidden" />}
 			<IconChevronDownSmall aria-hidden className={cn("size-3.5", open ? "hidden group-hover/project:block group-has-[button:focus-visible]/project:block" : "-rotate-90")} />
@@ -294,7 +294,7 @@ function MachineProjectFolder({ machineId, group: { project, hosts }, current, o
 					href={hashForMachineProject(machineId, project.id)}
 					aria-current={current ? "page" : undefined}
 					className={cn(
-						"flex h-7 w-full min-w-0 items-center gap-2 rounded-md pr-2 pl-8 text-[13px] text-foreground/85 outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]",
+						"flex h-7 w-full min-w-0 items-center gap-2 rounded-md pr-2 pl-8 text-[13px] pointer-coarse:h-11 pointer-coarse:text-[15px] text-foreground/85 outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]",
 						current && "bg-sidebar-accent font-medium text-foreground",
 					)}
 				>
@@ -344,7 +344,7 @@ function MachineFolder({ group: { machine, hosts, needsUpdate }, open, layout, p
 	const placed = useMemo(() => machineProjects(hosts, online ? (read ?? []) : []), [hosts, online, read]);
 	// A session starts there only while the machine answers on this build.
 	const newSession = online && (
-		<SidebarGroupActions className="top-0 flex h-7 items-center opacity-0 group-hover/machine:opacity-100 focus-within:opacity-100">
+		<SidebarGroupActions className="top-0 flex h-7 items-center opacity-0 group-hover/machine:opacity-100 focus-within:opacity-100 pointer-coarse:h-11 pointer-coarse:opacity-100 pointer-coarse:*:h-11">
 			<SidebarGroupAction aria-label={`New session on ${machine.name}`} onClick={() => openNewSession({ machine: machine.id })}>
 				<IconPlusSmall />
 			</SidebarGroupAction>
@@ -352,7 +352,7 @@ function MachineFolder({ group: { machine, hosts, needsUpdate }, open, layout, p
 	);
 	return (
 		<SidebarGroup className="group/machine py-0" collapsible open={open} onOpenChange={onOpenChange} headerActions={newSession || undefined}>
-			<SidebarGroupLabel icon={IconImac} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
+			<SidebarGroupLabel icon={IconImac} className="h-7 text-[13px] pointer-coarse:h-11 pointer-coarse:text-[15px] text-foreground/85 hover:text-foreground">
 				<span className="min-w-0 truncate">{machine.name}</span>
 				{lastSeenAt !== null && (
 					<Tooltip content={`Last seen ${age(lastSeenAt)} ago.`} side="right">
@@ -459,7 +459,7 @@ function ProjectFolder({ group: { project, hosts, past }, current, unread, open,
 						render={
 							<SidebarGroupLabel
 								render={<a href={hashForProject(project.id)} aria-current={current ? "page" : undefined} {...activityControl("projects.open")} />}
-								className={cn("h-7 rounded-md pl-8 text-[13px] text-foreground/85 hover:bg-sidebar-accent hover:text-foreground", current && "bg-sidebar-accent font-medium text-foreground")}
+								className={cn("h-7 rounded-md pl-8 text-[13px] pointer-coarse:h-11 pointer-coarse:text-[15px] text-foreground/85 hover:bg-sidebar-accent hover:text-foreground", current && "bg-sidebar-accent font-medium text-foreground")}
 							/>
 						}
 					>
@@ -618,9 +618,9 @@ export function Roster({ workspaces, hosts, lists, projects, groups, machines, q
 	return (
 		<>
 			<SidebarGroup className="gap-1 pt-4 pb-1">
-				<div className="flex h-6 min-w-0 items-center gap-0.5">
+				<div className="flex h-6 min-w-0 items-center gap-0.5 pointer-coarse:h-10">
 					<SidebarWorkspacePicker workspaces={workspaces} hosts={hosts} onPick={onPickWorkspace} />
-					<SidebarGroupActions className="relative top-auto right-auto ml-auto h-6 shrink-0 pr-1.5">
+					<SidebarGroupActions className="relative top-auto right-auto ml-auto h-6 shrink-0 pr-1.5 pointer-coarse:h-9">
 						{!searchShown && (
 							<Tooltip content="Search sessions" shortcut={shortcutLabels("sessionSearch")} delayDuration={QUICK_TOOLTIP_DELAY}>
 								<SidebarGroupAction asChild>

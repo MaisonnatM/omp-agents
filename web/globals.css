@@ -34,6 +34,13 @@
   }
 }
 
+/* A phone held in the hand: a narrow window (`--breakpoint-phone`) under a finger. The page fills the screen under one bar there; a narrow desktop window keeps its title bar's row and its margins. */
+@custom-variant handheld {
+  @media (width < 45rem) and (pointer: coarse) {
+    @slot;
+  }
+}
+
 /* The app's tokens wear affectUI's Clean look (`web/affectui-tokens.css`), so the ported affectUI components and the rest of the page draw from one palette.
    The window and the sidebar sit on --sidebar, the work on --background, in inset panels with --border hairlines.
    A status's base token is its palette hue, for fills and tints; its -foreground is affectUI's text grade of it.
@@ -142,6 +149,15 @@
 @media (width >= theme(--breakpoint-phone)) {
   :root:has(#sessions-sidebar:not([inert])) {
     --page-top: 0.375rem;
+  }
+}
+
+/* On a phone the page's own header is the only bar, as tall as a finger needs, with the sidebar's toggle at its left end. */
+@media (width < 45rem) and (pointer: coarse) {
+  :root {
+    --page-header-height: 3.25rem;
+    --window-header-height: 3.25rem;
+    --page-top: 0px;
   }
 }
 

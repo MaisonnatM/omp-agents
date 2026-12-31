@@ -3,6 +3,12 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-31
+- On a phone, each page now fills the whole screen under a single bar, instead of sitting in a frame under two bars. Back and Forward moved into the sidebar.
+- On a phone, buttons, tabs, and sidebar rows are bigger, so they are easier to hit with a finger, and hints for keyboard keys no longer show.
+- On a phone, the sidebar slides in, and a swipe to the left closes it. The button that starts a session in a Workspace now always shows there.
+- On a phone, the memory list shows two lines of each memory, and the model settings fit the screen instead of running off its edge.
+
 ## 2026-12-30
 - A build or a test in the session you are looking at now finishes much sooner on a Mac, since it no longer runs only on the slow part of the processor. Work in other sessions still gives way to it.
 - Before building a new game, agents now ask how you see it, first or third person, and what the player does, when you have not said.

@@ -8,6 +8,7 @@ import type { StartOf } from "../starts";
 import type { ForkPoint } from "../transcript-view";
 import { pastLabel, pastStatus } from "../labels";
 import { movableToPast } from "../sessions";
+import { usePhoneWidth } from "../use-phone-width";
 import { useDashboardActions } from "./dashboard-context";
 import { Header } from "./page-header";
 import { SessionLinks } from "./session-links";
@@ -42,6 +43,9 @@ export function PastConversation({ sessionId, session, fork, onFork, threads, re
 	const failed = resume?.phase === "failed" && resume.op.sessionId === sessionId ? resume.error : null;
 	const foreign = session !== null && session.source !== "omp";
 	const { send } = useDashboardActions();
+	const phone = usePhoneWidth();
+	// On a phone the title needs the room, and Resume already says a session that ended normally is read-only.
+	const plain = session !== null && !foreign && !session.ended;
 	return (
 		<MessageScrollerProvider autoScroll>
 			<div className="flex h-full min-h-0 flex-1 flex-col">
@@ -49,7 +53,7 @@ export function PastConversation({ sessionId, session, fork, onFork, threads, re
 					<Header
 						title={session && !foreign ? <SessionTitle sessionId={sessionId} title={title} /> : title}
 						trailing={titleAction}
-						status={pastStatus(session)}
+						status={phone && plain ? undefined : pastStatus(session)}
 						alert={false}
 					>
 						<SessionLinks view={view} sessionId={sessionId} facts={session} />

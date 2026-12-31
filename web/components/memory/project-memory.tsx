@@ -221,6 +221,8 @@ const HEAD = "h-9 px-2 text-left text-xs font-medium text-muted-foreground";
 /** A column too wide for a narrow table shrinks to nothing rather than leaving the table, so the kind headers' span still matches the columns. */
 const NO_SLUG = "@max-3xl:invisible @max-3xl:w-0 @max-3xl:p-0";
 const NO_SESSION = "@max-4xl:invisible @max-4xl:w-0 @max-4xl:p-0";
+/** On a phone's width the project and the date sit under the line instead, which then has room to read. */
+const NO_META = "@max-lg:invisible @max-lg:w-0 @max-lg:overflow-hidden @max-lg:p-0";
 
 /**
  * The memories' table; with every kind shown, a sticky header with its count heads each kind's rows, and with one kind
@@ -259,11 +261,11 @@ function MemoryTable({
 						Line
 					</th>
 					{withProject && (
-						<th scope="col" className={cn(HEAD, "w-32")}>
+						<th scope="col" className={cn(HEAD, "w-32", NO_META)}>
 							Project
 						</th>
 					)}
-					<th scope="col" className={cn(HEAD, "w-24 @max-4xl:pr-4")}>
+					<th scope="col" className={cn(HEAD, "w-24 @max-4xl:pr-4", NO_META)}>
 						Updated
 					</th>
 					<th scope="col" className={cn(HEAD, "w-28 pr-4", NO_SESSION)}>
@@ -291,7 +293,7 @@ function MemoryTable({
 						return (
 							<tr key={row.key} className={cn("relative h-10 border-b border-border/60 hover:bg-accent/50 has-[:focus-visible]:bg-accent/50", current && "bg-accent hover:bg-accent")}>
 								<td className={cn("truncate pl-4 pr-2 font-mono text-xs text-muted-foreground", NO_SLUG)}>{memory.slug}</td>
-								<td className="px-2 @max-3xl:pl-4">
+								<td className="px-2 @max-3xl:pl-4 @max-lg:py-2.5 @max-lg:pr-4">
 									<Tooltip content={memory.line}>
 										<button
 											type="button"
@@ -304,19 +306,25 @@ function MemoryTable({
 											className="flex w-full min-w-0 items-center gap-2 text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
 											{...activityControl("memory.project.open")}
 										>
-											<span className="truncate">{memory.line}</span>
+											<span className="min-w-0 truncate @max-lg:whitespace-normal">
+												<span className="@max-lg:line-clamp-2">{memory.line}</span>
+												<span aria-hidden className="mt-0.5 hidden truncate text-xs text-muted-foreground @max-lg:block">
+													{withProject && `${row.repo.name} · `}
+													{dateLabel(memory.updated)}
+												</span>
+											</span>
 											{drafts[row.key] && <span className="shrink-0 text-xs text-muted-foreground">Unsaved</span>}
 										</button>
 									</Tooltip>
 								</td>
 								{withProject && (
-									<td className="px-2 text-xs text-muted-foreground">
+									<td className={cn("px-2 text-xs text-muted-foreground", NO_META)}>
 										<Tooltip content={row.repo.rootDisplay}>
 											<span className="block truncate">{row.repo.name}</span>
 										</Tooltip>
 									</td>
 								)}
-								<td className="px-2 text-xs text-muted-foreground tabular-nums @max-4xl:pr-4">{dateLabel(memory.updated)}</td>
+								<td className={cn("px-2 text-xs text-muted-foreground tabular-nums @max-4xl:pr-4", NO_META)}>{dateLabel(memory.updated)}</td>
 								<td className={cn("truncate pr-4 pl-2 text-xs text-muted-foreground", session !== null && "font-mono", NO_SESSION)}>{session ?? "This page"}</td>
 							</tr>
 						);

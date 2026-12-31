@@ -376,7 +376,7 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 				busy={false}
 				onClose={() => onClose?.()}
 				// Tall enough that the scene shows under the welcome; the composer keeps the conversation's width.
-				className="top-[10vh] h-[min(80vh,calc(100vh-2rem))] w-[min(64rem,calc(100vw-2rem))] overflow-hidden"
+				className="top-[10vh] h-[min(80dvh,calc(100dvh-2rem))] w-[min(64rem,calc(100vw-2rem))] overflow-hidden handheld:top-0 handheld:h-dvh handheld:max-h-none handheld:w-full handheld:rounded-none handheld:border-0 handheld:pt-[env(safe-area-inset-top)] handheld:pb-[env(safe-area-inset-bottom)]"
 				initialFocus={() => composerBox.current?.querySelector<HTMLElement>("[contenteditable='true']") ?? null}
 			>
 				<FormDialogHeader

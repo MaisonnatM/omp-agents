@@ -166,14 +166,14 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 	const layer = stack.length - stack.findIndex(member => samePullRequest(member, pr));
 	return (
 		<header className="@container/pr-header grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 pt-2">
-			<div className="grid h-7 min-w-0 items-center overflow-hidden pl-4">
+			<div className="grid h-7 min-w-0 items-center overflow-hidden pl-4 handheld:h-9 handheld:pl-[calc(0.75rem+var(--sidebar-toggle-clearance))]">
 				<div className="col-start-1 row-start-1 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
 					{!condensed && <a href={`https://github.com/${pr.owner}/${pr.repo}`} target="_blank" rel="noreferrer" className="min-w-0 truncate text-left font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{pr.owner}/{pr.repo}</a>}
 					<a href={pullRequestUrl(pr)} target="_blank" rel="noreferrer" className={cn("inline-flex shrink-0 items-center gap-0.5 font-medium underline-offset-2 hover:underline", tone)}>#{pr.number}<IconSquareArrowTopRight className="size-2.5" /></a>
 					{condensed && <span className="truncate font-medium text-foreground">{detail?.title}</span>}
 				</div>
 			</div>
-			<div className="mr-4 flex h-7 shrink-0 items-center justify-end gap-1">
+			<div className="mr-4 flex h-7 shrink-0 items-center justify-end gap-1 handheld:mr-2 handheld:h-9">
 				{(stack.length > 0 || others.length > 0) && (
 					<StackPopover
 						stack={stack}

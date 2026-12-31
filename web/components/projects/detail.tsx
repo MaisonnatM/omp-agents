@@ -100,7 +100,7 @@ export function ProjectDetail({ project, workspaces, machine }: { project: Proje
 	return (
 		<SegmentedTabs value={tab} onValueChange={value => setTab(value as ProjectDetailTab)} aria-label={project.name} className="@container/project flex min-w-0 flex-col">
 			<header className="flex flex-col pt-2">
-				<div className="flex min-w-0 items-start gap-1 px-4">
+				<div className="flex min-w-0 items-start gap-1 px-4 handheld:pl-[calc(0.75rem+var(--sidebar-toggle-clearance))]">
 					<input
 						{...activityControl("projects.name")}
 						{...name}

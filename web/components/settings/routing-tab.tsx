@@ -97,6 +97,11 @@ function ChainEditor({ chain, catalog, onChange }: { chain: string[]; catalog: C
 	);
 }
 
+/** On a phone a row's cells stack under its name, with Edit beside the name, since the columns would run past the screen. */
+const STACKED_ROW = "border-t border-border align-baseline max-phone:grid max-phone:grid-cols-[minmax(0,1fr)_auto] max-phone:items-center max-phone:py-2";
+const STACKED_CELL = "max-phone:col-span-full max-phone:py-1 max-phone:pr-0";
+const STACKED_EDIT = "py-2 text-right align-top max-phone:col-start-2 max-phone:row-start-1 max-phone:py-0";
+
 /** A role: its model saves as soon as it is picked, its fallbacks through Edit and Save. */
 function RoleRow({ route, editing }: { route: RoleRoute; editing: Editing }) {
 	const editor = useEditor(route.fallbacks, fallbacks =>
@@ -126,16 +131,16 @@ function RoleRow({ route, editing }: { route: RoleRoute; editing: Editing }) {
 	const viewing = editor.state.phase === "viewing";
 	const inherited = route.inheritsDefault && JSON.stringify(fallbacks) === JSON.stringify(route.fallbacks);
 	return (
-		<tr className="border-t border-border align-baseline">
+		<tr className={STACKED_ROW}>
 			<th scope="row" className="py-2 pr-6 text-left font-medium">
 				{route.role}
 				{route.role === "task" && <a href={hashForSettings("agents")} className={`${LINK} mt-1 block text-xs font-normal`}>Agent model overrides</a>}
 			</th>
-			<td className="space-y-1 whitespace-nowrap py-2 pr-6">
+			<td className={cn("space-y-1 whitespace-nowrap py-2 pr-6", STACKED_CELL)}>
 				<SelectorPicker value={picked ?? route.primary} catalog={editing.catalog} label={`${route.role} model`} onPick={pick} />
 				{pickError && <ErrorText>Not saved: {pickError}</ErrorText>}
 			</td>
-			<td className="space-y-1 py-2 pr-4">
+			<td className={cn("space-y-1 py-2 pr-4", STACKED_CELL)}>
 				{viewing ? <Chain fallbacks={route.fallbacks} /> : <ChainEditor chain={fallbacks} catalog={editing.catalog} onChange={editor.change} />}
 				{inherited && <p className="text-xs text-muted-foreground">The default role's chain{viewing ? "" : ". Changing it gives this role its own."}</p>}
 				{!viewing && route.role !== "default" && fallbacks.length === 0 && (
@@ -143,7 +148,7 @@ function RoleRow({ route, editing }: { route: RoleRoute; editing: Editing }) {
 				)}
 				<SaveError editor={editor} />
 			</td>
-			<td className="py-2 text-right align-top">
+			<td className={STACKED_EDIT}>
 				<EditBar editor={editor} label={`${route.role} fallbacks`} />
 			</td>
 		</tr>
@@ -153,11 +158,11 @@ function RoleRow({ route, editing }: { route: RoleRoute; editing: Editing }) {
 function ModelChainRow({ chain, editing }: { chain: ModelChain; editing: Editing }) {
 	const editor = useEditor(chain.fallbacks, fallbacks => saveRouting(editing, { kind: "model-chain", key: chain.key, fallbacks }));
 	return (
-		<tr className="border-t border-border align-baseline">
-			<th scope="row" className="py-2 pr-6 text-left font-mono text-xs font-medium">
+		<tr className={STACKED_ROW}>
+			<th scope="row" className="min-w-0 py-2 pr-6 text-left font-mono text-xs font-medium max-phone:break-words">
 				{chain.key}
 			</th>
-			<td className="space-y-1 py-2 pr-4">
+			<td className={cn("space-y-1 py-2 pr-4", STACKED_CELL)}>
 				{editor.state.phase === "viewing" ? (
 					<Chain fallbacks={chain.fallbacks} />
 				) : (
@@ -165,7 +170,7 @@ function ModelChainRow({ chain, editing }: { chain: ModelChain; editing: Editing
 				)}
 				<SaveError editor={editor} />
 			</td>
-			<td className="py-2 text-right align-top">
+			<td className={STACKED_EDIT}>
 				<EditBar editor={editor} label={`chain for ${chain.key}`} />
 			</td>
 		</tr>
@@ -412,8 +417,8 @@ export function ModelsTab({ routing, configPath, editing }: { routing: ModelRout
 						No roles are set. omp uses its own defaults until <code>modelRoles</code> names a model.
 					</p>
 				) : (
-					<table className="w-full text-sm">
-						<thead className="text-left text-xs text-muted-foreground">
+					<table className="w-full text-sm max-phone:block max-phone:*:block">
+						<thead className="text-left text-xs text-muted-foreground max-phone:hidden!">
 							<tr>
 								<th scope="col" className="pb-2 pr-6 font-medium">
 									Role
@@ -439,7 +444,7 @@ export function ModelsTab({ routing, configPath, editing }: { routing: ModelRout
 			</Section>
 			{routing.modelChains.length > 0 && (
 				<Section title="Chains for a model" meta="These apply whenever the model is active, whatever its role.">
-					<table className="w-full text-sm">
+					<table className="w-full text-sm max-phone:block max-phone:*:block">
 						<tbody>
 							{routing.modelChains.map(chain => (
 								<ModelChainRow key={chain.key} chain={chain} editing={editing} />
