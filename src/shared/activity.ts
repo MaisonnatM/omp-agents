@@ -144,6 +144,7 @@ export const CONTROLS = [
 	{ id: "details.tab.close", label: "Details sidebar tab closed", area: "Right sidebar" },
 	{ id: "details.menu.subagent", label: "Details sidebar + menu subagent opened", area: "Right sidebar" },
 	{ id: "details.menu.new-terminal", label: "Details sidebar + menu New terminal", area: "Right sidebar" },
+	{ id: "code-block.run", label: "Command block Run", area: "Transcript" },
 	{ id: "artifacts.artifact", label: "Artifacts tab artifact picked", area: "Artifacts" },
 	{ id: "artifacts.version", label: "Artifacts version picked", area: "Artifacts" },
 	{ id: "artifacts.latest", label: "Artifacts Go to latest", area: "Artifacts" },

@@ -1,13 +1,17 @@
 import { SlackMessage } from "./slack-message";
 import type { Element, ElementContent } from "hast";
-import { type ComponentProps, Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
+import { IconPlay } from "central-icons";
+import { type ComponentProps, Fragment, memo, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components, defaultUrlTransform, type ExtraProps, type Options, type UrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import { cn } from "@/lib/utils";
 import { CodeBlock, CodeBlockActions, CodeBlockContent, CodeBlockCopyButton, CodeBlockHeader, CodeBlockLine, CodeBlockTitle } from "@/components/ui/code-block";
-import { mediaSrc } from "../api";
+import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
+import { activityControl } from "../activity";
+import { isPhonePage, mediaSrc } from "../api";
 import { highlightLines, useGrammars } from "../code-highlight";
 import { loadedOnce, useLoaded } from "../loaded-once";
 import { githubMediaPath, pullRequestOfUrl, type PullRequestDetail } from "../../src/shared/github";
@@ -18,7 +22,8 @@ import { useRead } from "../reads";
 import { parseBeforeAfter } from "../before-after";
 import { parseReviewPages } from "../review-pages";
 import { hashForProject, hashForPullRequests } from "../routing";
-import { FileLink } from "./file-link";
+import { runInTerminal } from "../terminal-requests";
+import { FileBaseContext, FileLink } from "./file-link";
 import { LocalMedia, MediaStrip } from "./local-media";
 import { Openable, OpenMarkdownImage, useMarkdownImages } from "./markdown-images";
 import { BrandMark, SLACK_LOGO } from "./integrations/brand-logos";
@@ -246,14 +251,17 @@ const PROSE_FENCES = new Set(["text", "txt", "md", "markdown"]);
 const DRAWN = /[\u2500-\u257f]/;
 
 /** A code block, colored by its fence's language, which titles it, with a copy button. One of sentences wraps; code scrolls. */
-export function FencedCode({ language, text }: { language: string | null; text: string }) {
+export function FencedCode({ language, text, action }: { language: string | null; text: string; action?: ReactNode }) {
 	const copy = <CodeBlockCopyButton value={text} />;
 	return (
 		<CodeBlock>
 			{language ? (
 				<CodeBlockHeader>
 					<CodeBlockTitle>{language}</CodeBlockTitle>
-					<CodeBlockActions>{copy}</CodeBlockActions>
+					<CodeBlockActions>
+						{action}
+						{copy}
+					</CodeBlockActions>
 				</CodeBlockHeader>
 			) : (
 				<CodeBlockActions>{copy}</CodeBlockActions>
@@ -277,6 +285,22 @@ const HIDDEN_LISTS = new Map<string, (source: string) => unknown[] | null>([
 	["before-after", parseBeforeAfter],
 ]);
 
+/** The fence languages that hold a command to run; a `console` one mixes prompts and output in. */
+const COMMAND_FENCES = new Set(["sh", "bash", "zsh", "shell"]);
+
+/** Runs a command block in a new terminal tab in the session's directory; nothing for a paired machine's session or on a paired phone, which have no terminal here. */
+function RunButton({ command }: { command: string }) {
+	const base = useContext(FileBaseContext);
+	if (base === null || base.machine !== undefined || command.trim() === "" || isPhonePage()) return null;
+	return (
+		<Tooltip content={`Run in a terminal in ${base.dir}`}>
+			<Button {...activityControl("code-block.run")} variant="ghost" size="compact" leadingIcon={IconPlay} onClick={() => runInTerminal(base.dir, command)}>
+				Run
+			</Button>
+		</Tooltip>
+	);
+}
+
 const sessionCodeBlock: Components["pre"] = ({ node }) => {
 	const { language, text } = fenceOf(node);
 	if (language !== null && HIDDEN_LISTS.get(language)?.(text)) return null;
@@ -285,9 +309,15 @@ const sessionCodeBlock: Components["pre"] = ({ node }) => {
 	return <SessionVisual language={language} source={text} code={<CodeLines text={text} language={language} />} />;
 };
 
+/** The agent's command blocks also run from the conversation. */
+const agentCodeBlock: Components["pre"] = props => {
+	const { language, text } = fenceOf(props.node);
+	return language !== null && COMMAND_FENCES.has(language) ? <FencedCode language={language} text={text} action={<RunButton command={text} />} /> : sessionCodeBlock(props);
+};
+
 const AGENT_COMPONENTS: Components = { a: agentLink, img: imageFrom(inlineImage, true), figure: mediaFigure, pre: codeBlock };
 const PROMPT_COMPONENTS: Components = { ...AGENT_COMPONENTS, span: PromptChipSpan };
-const SESSION_AGENT_COMPONENTS: Components = { ...AGENT_COMPONENTS, pre: sessionCodeBlock };
+const SESSION_AGENT_COMPONENTS: Components = { ...AGENT_COMPONENTS, pre: agentCodeBlock };
 const SESSION_PROMPT_COMPONENTS: Components = { ...PROMPT_COMPONENTS, pre: sessionCodeBlock };
 const GITHUB_COMPONENTS: Components = { a: link, img: githubImg, video, pre: codeBlock };
 

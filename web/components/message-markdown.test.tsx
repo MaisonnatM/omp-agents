@@ -78,6 +78,21 @@ test("unfinished streaming fences remain code blocks", () => {
 	expect(html).toContain("answer");
 });
 
+test("only the agent's command block in a session of this computer offers Run", () => {
+	const render = (language: string, preset: MarkdownPreset, machine?: string) =>
+		renderToStaticMarkup(
+			<FileBaseContext.Provider value={{ dir: "/repo", session: null, ...(machine && { machine }) }}>
+				<MessageMarkdown text={`\`\`\`${language}\nTools/play.sh 2\n\`\`\``} preset={preset} />
+			</FileBaseContext.Provider>,
+		);
+	const RUN = 'data-activity="code-block.run"';
+	expect(render("sh", SESSION_AGENT_PRESET)).toContain(RUN);
+	expect(render("bash", SESSION_AGENT_PRESET)).toContain(RUN);
+	expect(render("json", SESSION_AGENT_PRESET)).not.toContain(RUN);
+	expect(render("sh", SESSION_AGENT_PRESET, "laptop")).not.toContain(RUN);
+	for (const preset of [AGENT_PRESET, PROMPT_PRESET, GITHUB_PRESET]) expect(render("sh", preset)).not.toContain(RUN);
+});
+
 test("a fence titles its code block with its language, colors it line by line, and offers a copy button", () => {
 	const html = renderToStaticMarkup(<MessageMarkdown text={"```tsx\nconst a = 1\n\nconst b = 2\n```"} />);
 	expect(html).toMatch(/data-slot="code-block-title"[^>]*>tsx</);

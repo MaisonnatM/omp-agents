@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { getJson } from "../../api";
 import { folderName } from "../../labels";
 import { useStoredState } from "../../stored-state";
-import { onNewTerminalRequest } from "../../terminal-requests";
+import { onNewTerminalRequest, type TerminalStart } from "../../terminal-requests";
 import { Separator, useDragSeparator } from "../drag-separator";
 import { Spinner } from "../spinner";
 import { StatusDot } from "../status-dot";
@@ -73,21 +73,21 @@ export function TerminalPanel({ panel, cwd }: TerminalPanelProps) {
 		});
 	}, []);
 
-	const add = useCallback(() => {
-		const tab = newTab(latestCwd.current);
+	const add = useCallback((start: TerminalStart | null) => {
+		const tab = newTab(start ?? { cwd: latestCwd.current });
 		setTabs(current => [...current, tab]);
 		setActive(tab.key);
 	}, [setTabs]);
 
-	/** A **New terminal** asked for while the tabs were not ready yet, which the next read of the running shells adds. */
-	const pendingNew = useRef(false);
+	/** The new shell asked for while the tabs were not ready yet, which the next read of the running shells adds. */
+	const pendingNew = useRef<{ start: TerminalStart | null } | null>(null);
 	const ready = inventory.state === "ready";
 	useEffect(
 		() =>
-			onNewTerminalRequest(() => {
+			onNewTerminalRequest(start => {
 				setOpen(true);
-				if (ready) add();
-				else pendingNew.current = true;
+				if (ready) add(start);
+				else pendingNew.current = { start };
 			}),
 		[ready, setOpen, add],
 	);
@@ -97,14 +97,14 @@ export function TerminalPanel({ panel, cwd }: TerminalPanelProps) {
 		let cancelled = false;
 		void readTerminalTabs(
 			() => getJson<TerminalInfo[]>("/api/terminals"),
-			() => latestCwd.current,
-			() => pendingNew.current,
+			() => pendingNew.current?.start ?? { cwd: latestCwd.current },
+			() => pendingNew.current !== null,
 		).then(read => {
 			if (cancelled) return;
 			setInventory(read);
 			if (read.state !== "ready") return;
 			// A request kept through a failed read waits for the one that lands.
-			pendingNew.current = false;
+			pendingNew.current = null;
 			setActive(read.tabs.at(-1)!.key);
 		});
 		return () => {
@@ -212,7 +212,7 @@ export function TerminalPanel({ panel, cwd }: TerminalPanelProps) {
 				</div>
 				{inventory.state === "ready" && (
 					<Tooltip content="New terminal">
-						<Button variant="ghost" size="icon-compact" aria-label="New terminal" onClick={add}>
+						<Button variant="ghost" size="icon-compact" aria-label="New terminal" onClick={() => add(null)}>
 							<IconPlusSmall />
 						</Button>
 					</Tooltip>
