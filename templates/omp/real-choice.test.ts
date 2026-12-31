@@ -7,7 +7,8 @@ const { default: realChoice } = await import(join(import.meta.dir, "agent/extens
 
 const radio = (name: string, label: string, attributes = "") => `<label><input type="radio" name="${name}" value="${label}"${attributes}> ${label}</label>`;
 const form = (body: string) => `<form>${body}</form>`;
-const GOOD = `<p>Où ranger les archives ?</p>${radio("where", "Dans la liste : visible, mais plus longue")}${radio("where", "Dans un onglet : plus court, mais caché")}${radio("where", "Je ne sais pas")}`;
+const last = (name: string) => radio(name, "Tu recommandes quoi ?") + radio(name, "Je ne sais pas");
+const GOOD = `<p>Où ranger les archives ?</p>${radio("where", "Dans la liste : visible, mais plus longue")}${radio("where", "Dans un onglet : plus court, mais caché")}${last("where")}`;
 const words = (count: number) => Array.from({ length: count }, () => "mot").join(" ");
 
 describe("a question that leaves the choice to the user", () => {
@@ -16,13 +17,13 @@ describe("a question that leaves the choice to the user", () => {
 	});
 
 	test("is refused past the word limit, options included", () => {
-		const options = radio("a", "Je ne sais pas");
-		expect(questionRefusal(form(`<p>${words(QUESTION_WORDS - 4)}</p>${options}`))).toBeUndefined();
-		expect(questionRefusal(form(`<p>${words(QUESTION_WORDS - 3)}</p>${options}`))).toContain("from 61 words to 60");
+		const options = last("a");
+		expect(questionRefusal(form(`<p>${words(QUESTION_WORDS - 7)}</p>${options}`))).toBeUndefined();
+		expect(questionRefusal(form(`<p>${words(QUESTION_WORDS - 6)}</p>${options}`))).toContain("from 61 words to 60");
 	});
 
 	test("gets the limit once per question", () => {
-		const two = `<p>${words(100)}</p>${radio("a", "Je ne sais pas")}${radio("b", "Not sure")}`;
+		const two = `<p>${words(100)}</p>${last("a")}${radio("b", "What do you recommend?")}${radio("b", "Not sure")}`;
 		expect(questionRefusal(form(two))).toBeUndefined();
 	});
 
@@ -46,6 +47,11 @@ describe("a question that leaves the choice to the user", () => {
 	test("is refused when one list of options lacks a way to say you don't know", () => {
 		expect(questionRefusal(form(radio("a", "Oui") + radio("a", "Non")))).toContain("Je ne sais pas");
 		expect(questionRefusal(form(GOOD + radio("b", "Oui") + radio("b", "Non")))).toContain("Je ne sais pas");
+	});
+
+	test("is refused when one list of options lacks a way to ask for the agent's pick", () => {
+		expect(questionRefusal(form(radio("a", "Oui") + radio("a", "Je ne sais pas")))).toContain("Tu recommandes quoi ?");
+		expect(questionRefusal(form(GOOD + radio("b", "Yes") + radio("b", "I don't know")))).toContain("Tu recommandes quoi ?");
 	});
 
 	test("may be a long list from a routine, a Pilot, or a review, which still favors nothing", () => {
