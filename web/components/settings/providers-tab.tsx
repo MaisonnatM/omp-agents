@@ -164,11 +164,14 @@ function AccountLine({ provider, account, numbered, place }: { provider: ModelPr
 		);
 	}
 	return (
-		<div className="flex items-center gap-3 text-sm max-phone:flex-wrap max-phone:justify-end max-phone:gap-y-1">
-			{numbered && <span className="w-4 shrink-0 text-xs tabular-nums text-muted-foreground">{place && place.index + 1}</span>}
-			<div className="flex min-w-0 flex-1 items-baseline max-phone:min-w-3/4">
-				<span className="min-w-0 truncate">{account.label}</span>
-				<span className="ms-2 shrink-0 text-xs text-muted-foreground">{account.kind === "oauth" ? "Sign-in" : "API key"}</span>
+		<div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-sm">
+			{/* The buttons wrap under the name when they would leave it less than 15rem, and a name longer than its row wraps too. */}
+			<div className="flex min-w-0 grow basis-60 items-baseline gap-3 max-phone:gap-1 max-phone:text-[13px]">
+				{numbered && <span className="w-4 shrink-0 text-xs tabular-nums text-muted-foreground">{place && place.index + 1}</span>}
+				<p className="min-w-0 [overflow-wrap:anywhere]">
+					{account.label}
+					<span className="ms-2 whitespace-nowrap text-xs text-muted-foreground">{account.kind === "oauth" ? "Sign-in" : "API key"}</span>
+				</p>
 			</div>
 			{place && (
 				<div className="flex shrink-0 items-center">

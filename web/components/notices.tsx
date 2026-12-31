@@ -412,7 +412,7 @@ export function NotificationsPage({ notices: served }: { notices: Notice[] }) {
 			actions={
 				<>
 					<span {...activityControl("notices.search")}>
-						<SearchField label="Search notifications" placeholder="Search" query={query} onQuery={setQuery} className="w-36 handheld:w-20" />
+						<SearchField label="Search notifications" placeholder="Search" query={query} onQuery={setQuery} className="w-36 handheld:w-[min(9rem,calc(100vw-15.5rem))]" />
 					</span>
 					<Button {...activityControl("notices.read-all")} variant="ghost" size="compact" leadingIcon={IconDoubleCheckmark1} disabled={!connected || shownUnread.length === 0} onClick={() => change(shownUnread.map(({ notice }) => notice.id), "read")}>
 						<span className="handheld:hidden">Mark all as read</span>

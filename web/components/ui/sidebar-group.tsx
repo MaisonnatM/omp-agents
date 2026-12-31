@@ -365,7 +365,7 @@ const SidebarGroupAction = forwardRef<HTMLButtonElement, SidebarGroupActionProps
         "data-sidebar": "group-action",
         className: cn(
           inCluster
-            ? "relative flex size-6 pointer-coarse:size-9 items-center justify-center text-muted-foreground outline-none"
+            ? "touch-target relative flex size-6 pointer-coarse:size-9 items-center justify-center text-muted-foreground outline-none"
             // size-6 matches the rows' action hit-box, and right-3.5 puts that
             // 24px box's centre 26px from the sidebar's inner edge — the axis
             // the rows' badges and actions already sit on.
