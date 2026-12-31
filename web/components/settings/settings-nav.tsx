@@ -2,6 +2,7 @@ import { useState } from "react";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { isPhonePage } from "../../api";
 import { hashForSettings, type SettingsRoute, settingsMatching } from "../../routing";
+import { isTouch } from "../../use-phone-width";
 import { Kbd } from "../kbd";
 import { SidebarSearch } from "../sidebar-search";
 
@@ -11,7 +12,7 @@ interface SettingsNavProps {
 
 /**
  * The sidebar while the Settings page is open: a search over the sections' names and keywords, with the cursor in it
- * on open, where the arrows move the highlighted match and Enter opens it; then each group's sections under its
+ * on open unless a finger is the pointer, where the arrows move the highlighted match and Enter opens it; then each group's sections under its
  * label, those the workspace picker changes last.
  */
 export function SettingsNav({ route: { section } }: SettingsNavProps) {
@@ -39,7 +40,7 @@ export function SettingsNav({ route: { section } }: SettingsNavProps) {
 						setHighlight(0);
 					}}
 					shortcut="settingsSearch"
-					autoFocus
+					autoFocus={!isTouch()}
 					onEnter={highlighted ? () => (location.hash = hashForSettings(highlighted.value)) : undefined}
 				/>
 			</SidebarGroup>

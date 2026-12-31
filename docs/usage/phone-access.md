@@ -12,5 +12,9 @@ Scanning it signs that phone in with its own key, which the phone keeps, and nev
 The tab lists each paired phone with when it last connected.
 **Remove** signs that phone out at once: its open pages disconnect, and it cannot get back in until you pair it again.
 
+On a phone each page fills the screen under one bar, whose left button opens the sidebar.
+The open sidebar holds Back and Forward, and a swipe to the left, or a tap beside it, closes it.
+A past session has **Resume** at the bottom of the screen.
+
 On a paired phone the page hides what only acts on the Mac: the session's Browser tab and the Phone access tab itself.
 Turning Phone access off stops the Tailscale address and signs every phone out until you turn it on again.

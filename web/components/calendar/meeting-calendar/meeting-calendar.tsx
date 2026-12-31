@@ -640,6 +640,12 @@ button.ui-mcal__day:hover { background: var(--ui-mcal-fill); }
   .ui-mcal__chip-title { display: none; }
   .ui-mcal__chip { justify-content: center; padding: 0; }
 }
+/* Under a finger the header's buttons grow */
+@media (pointer: coarse) {
+  .ui-mcal__today, .ui-mcal__step { height: 44px; }
+  .ui-mcal__step { width: 44px; }
+  .ui-mcal__view { height: 44px; font-size: 13px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .ui-mcal *, .ui-mcal, .ui-mcal *::before, .ui-mcal *::after { animation: none !important; transition: none !important; }

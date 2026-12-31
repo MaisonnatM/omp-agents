@@ -93,8 +93,9 @@ const stackRoom = (height: number | null): string => (height ? `${height + 8}px`
 /**
  * The page's newest toast at the top center, after its source when it has one; a second toast would bury the page, so
  * the next one waits under it. It sits below the page's header, so it never covers the page's title. Every toast
- * gets a round close button on its corner, shown on hover or focus, and always on a touch screen. What
- * {@link UnderToasts} draws sits in the bottom-right corner; on a phone it sits below the toast, measuring it. While a
+ * gets a round close button on its corner, shown on hover or focus; on a touch screen it always shows, at the toast's left end. What
+ * {@link UnderToasts} draws sits in the bottom-right corner; on a narrow screen it sits at the top, below a toast that is there too, measuring it. On a
+ * touch screen the toast sits at the bottom, off the page's first rows and above a past session's Resume, except over a session with a message box, where it stays at the top. While a
  * modal dialog is open the toasts hide, since UI SDK keeps them above every popup and they would cover its top. While
  * the Browser's Studio is open they sit over its stage, below its header and the stage's own bar of buttons.
  */
@@ -109,14 +110,14 @@ export function Toaster() {
 				side="top"
 				align="center"
 				maxVisible={1}
-				className="top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)] left-1/2 w-104 max-w-[calc(100vw-2rem)] -translate-x-1/2 *:flex *:flex-col *:gap-2 max-phone:max-w-[calc(100vw-1rem)] [body:has([data-studio])_&]:top-[calc(var(--title-bar-height)+5.75rem)] [body:has([role=dialog][aria-modal=true])_&]:invisible"
+				className="top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)] left-1/2 w-104 max-w-[calc(100vw-2rem)] -translate-x-1/2 *:flex *:flex-col *:gap-2 max-phone:max-w-[calc(100vw-1rem)] pointer-coarse:top-auto pointer-coarse:bottom-[calc(env(safe-area-inset-bottom)+5rem)] phone:[body:has(main_[contenteditable=true])_&]:top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)] phone:[body:has(main_[contenteditable=true])_&]:bottom-auto handheld:[body:has(#sessions-sidebar[inert]):has(main_[contenteditable=true])_&]:top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)] handheld:[body:has(#sessions-sidebar[inert]):has(main_[contenteditable=true])_&]:bottom-auto [body:has([data-studio])_&]:top-[calc(var(--title-bar-height)+5.75rem)] [body:has([data-studio])_&]:bottom-auto [body:has([role=dialog][aria-modal=true])_&]:invisible"
 			>
 				{toast => <ToastCard toast={toast} />}
 			</ToastRegion>
 			<div
 				ref={placeCorner}
 				style={{ "--over-corner": stackRoom(regionHeight) } as CSSProperties}
-				className="pointer-events-none fixed right-4 bottom-10 z-50 flex w-96 max-w-[calc(100vw-2rem)] flex-col items-end gap-2 *:pointer-events-auto max-phone:top-[calc(env(safe-area-inset-top)+var(--window-header-height)+var(--page-header-height)+0.5rem+var(--over-corner))] max-phone:right-2 max-phone:bottom-auto max-phone:max-w-[calc(100vw-1rem)]"
+				className="pointer-events-none fixed right-4 bottom-10 phone:pointer-coarse:bottom-[calc(env(safe-area-inset-bottom)+5rem+var(--over-corner))] z-50 flex w-96 max-w-[calc(100vw-2rem)] flex-col items-end gap-2 *:pointer-events-auto max-phone:top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem+var(--over-corner))] max-phone:right-2 max-phone:bottom-auto max-phone:max-w-[calc(100vw-1rem)] handheld:[body:not(:has(main_[contenteditable=true]))_&]:top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)]"
 			/>
 		</>
 	);
@@ -134,14 +135,14 @@ function Elapsed({ since }: { since: number }) {
 	return <span aria-hidden className="shrink-0 text-xs tabular-nums text-muted-foreground">{clockWords(now - since)}</span>;
 }
 
-/** One toast; on a phone, where they sit at the top, a swipe up or right puts it away, and it follows the finger. */
+/** One toast; on a narrow screen a swipe up or right puts it away, and it follows the finger. */
 function ToastCard({ toast }: { toast: QueuedToast<ReactNode> }) {
 	const data = toast.data as ToastData | undefined;
 	const loading = toast.type === "loading";
 	const startedAt = loading ? data?.startedAt : undefined;
 	return (
 		<Toast className="group/toast relative rounded-[10px] [-webkit-app-region:no-drag] bg-popover text-[13px]/5 text-popover-foreground shadow-surface-6 max-phone:translate-x-[var(--toast-swipe-x,0px)] max-phone:translate-y-[var(--toast-swipe-y,0px)]">
-			<div className="flex min-h-9 items-center gap-2 px-3 py-1">
+			<div className="flex min-h-9 items-center gap-2 px-3 py-1 pointer-coarse:pl-10">
 				<div className="flex min-w-0 flex-1 flex-col">
 					<div className="flex min-w-0 items-center gap-2">
 						{loading && <Spinner className="size-4 text-muted-foreground" />}
@@ -156,7 +157,7 @@ function ToastCard({ toast }: { toast: QueuedToast<ReactNode> }) {
 			</div>
 			<ToastClose
 				aria-label="Dismiss"
-				className="absolute -top-0.5 -left-[7px] flex size-6 scale-85 cursor-pointer items-center justify-center rounded-full bg-popover text-muted-foreground opacity-0 shadow-surface-2 transition-[opacity,scale] duration-150 ease-out outline-ring group-hover/toast:scale-100 group-hover/toast:opacity-100 group-focus-within/toast:scale-100 group-focus-within/toast:opacity-100 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none pointer-coarse:-top-0.5 pointer-coarse:-left-2 pointer-coarse:size-8 pointer-coarse:scale-100 pointer-coarse:opacity-100"
+				className="absolute -top-0.5 -left-[7px] flex size-6 scale-85 cursor-pointer items-center justify-center rounded-full bg-popover text-muted-foreground opacity-0 shadow-surface-2 transition-[opacity,scale] duration-150 ease-out outline-ring group-hover/toast:scale-100 group-hover/toast:opacity-100 group-focus-within/toast:scale-100 group-focus-within/toast:opacity-100 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none pointer-coarse:inset-y-0 pointer-coarse:left-0 pointer-coarse:h-auto pointer-coarse:w-10 pointer-coarse:scale-100 pointer-coarse:bg-transparent pointer-coarse:opacity-100 pointer-coarse:shadow-none"
 			>
 				<IconCrossMedium aria-hidden className="size-3.5" />
 			</ToastClose>

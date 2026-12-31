@@ -34,10 +34,10 @@ const THEME_OPTIONS: Record<Theme, [string, IconComponent]> = {
 
 function ActivitySwitch({ label, shortcut, checked, onToggle }: { label: string; shortcut?: ShortcutId; checked: boolean; onToggle: () => void }) {
 	return (
-		<label className="flex w-fit cursor-pointer items-center gap-2 text-xs">
+		<label className="flex w-fit cursor-pointer items-center gap-2 text-xs pointer-coarse:min-h-10 pointer-coarse:text-sm">
 			<ToggleSwitch checked={checked} onCheckedChange={onToggle} />
 			{label}
-			{shortcut && <span className="text-muted-foreground">{shortcutKeys(shortcut)}</span>}
+			{shortcut && <span className="text-muted-foreground pointer-coarse:hidden">{shortcutKeys(shortcut)}</span>}
 		</label>
 	);
 }
@@ -297,7 +297,7 @@ export function PreferencesTab({ cwd, workspace }: { cwd: string | null; workspa
 	const { hideTools, hideThinking, toggleTools, toggleThinking } = useContext(ActivityVisibility);
 	return (
 		<>
-			<Section title="Theme" meta="System follows your computer's light or dark setting.">
+			<Section title="Theme" meta="System follows your device's light or dark setting.">
 				<RadioGroup
 					aria-label="Theme"
 					value={theme}
@@ -311,7 +311,7 @@ export function PreferencesTab({ cwd, workspace }: { cwd: string | null; workspa
 							<Radio
 								key={option}
 								value={option}
-								className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md pr-3 pl-2 text-xs text-muted-foreground ring-1 ring-border outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[checked]:bg-active data-[checked]:text-foreground data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
+								className="inline-flex h-7 pointer-coarse:h-11 pointer-coarse:text-[13px] cursor-pointer items-center gap-1 rounded-md pr-3 pl-2 text-xs text-muted-foreground ring-1 ring-border outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[checked]:bg-active data-[checked]:text-foreground data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
 							>
 								<Icon aria-hidden className="size-3.5" />
 								{label}

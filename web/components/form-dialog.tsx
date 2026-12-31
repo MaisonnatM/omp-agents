@@ -53,7 +53,7 @@ export function FormDialog({ busy, onClose, className, children, onKeyDown, init
 			<DialogContent
 				onKeyDown={onKeyDown}
 				initialFocus={initialFocus && (typeof initialFocus === "function" ? initialFocus : () => initialFocus.current)}
-				className={cn("fixed left-1/2 z-50 flex max-h-[calc(100vh-2rem)] -translate-x-1/2 flex-col overflow-y-auto rounded-2xl border bg-popover text-popover-foreground shadow-2xl outline-hidden", className)}
+				className={cn("fixed left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2*max(env(safe-area-inset-left),env(safe-area-inset-right)))] -translate-x-1/2 flex-col overflow-y-auto rounded-2xl border bg-popover text-popover-foreground shadow-2xl outline-hidden", className)}
 			>
 				{children}
 			</DialogContent>

@@ -160,8 +160,10 @@ export function RoutinesPage(props: RoutinesPageProps) {
 	}, [first, filter]);
 	if (target) return null;
 	const listing = route.kind === "list";
-	// `100%` resolves against the page's width where the variable is used, so a stored width never squeezes the open routine.
-	const style = { "--routines-list": `min(${width}px, calc(100% - ${MIN_DETAIL}px))` } as CSSProperties;
+	// The editor and the missing-routine notice have a header of their own, which is a phone's only bar.
+	const framed = route.kind !== "open" || !here.some(({ id }) => id === route.id);
+	// `100%` resolves against the page's width where the variable is used, so a stored width never squeezes the open routine, nor a narrow page the list's own bar.
+	const style = { "--routines-list": `clamp(${MIN_LIST}px, calc(100% - ${MIN_DETAIL}px), ${width}px)` } as CSSProperties;
 	return (
 		<div style={style} className="relative flex h-full min-h-0 flex-1">
 			{/* On a narrow screen the sidebar fills the page until a routine opens, which then fills it with a way back. */}
@@ -178,7 +180,13 @@ export function RoutinesPage(props: RoutinesPageProps) {
 			/>
 			<div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", listing && "max-md:hidden")}>
 				{!listing && (
-					<a href={hashForRoutines(filter)} className="flex items-center gap-1 border-b border-border px-3 py-2 text-sm text-muted-foreground hover:text-foreground md:hidden">
+					<a
+						href={hashForRoutines(filter)}
+						className={cn(
+							"flex items-center gap-1 border-b border-border px-3 py-2 text-sm text-muted-foreground hover:text-foreground md:hidden handheld:min-h-(--page-header-height) handheld:pl-[calc(0.75rem+var(--sidebar-toggle-clearance))] handheld:text-base",
+							framed && "handheld:hidden",
+						)}
+					>
 						<IconChevronLeftSmall className="size-4" />
 						Routines
 					</a>

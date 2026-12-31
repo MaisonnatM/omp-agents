@@ -80,10 +80,10 @@ export function RoutinesSidebar({ filter, workspaces, routines, held, openId, cl
 	return (
 		<aside aria-labelledby="routines-sidebar-title" className={cn("flex min-h-0 flex-col border-r border-border", className)}>
 			<ListFilterBar
-				className="border-b border-border px-3 py-3"
+				className="border-b border-border px-3 py-3 handheld:min-h-(--page-header-height) handheld:py-1.5 handheld:pl-[calc(0.75rem+var(--sidebar-toggle-clearance))]"
 				tabs={
 					<div className="min-w-0 flex-1">
-						<h2 id="routines-sidebar-title" className="text-sm font-medium">
+						<h2 id="routines-sidebar-title" className="text-sm font-medium handheld:text-base">
 							Routines
 						</h2>
 						<p className="truncate text-xs text-muted-foreground tabular-nums">

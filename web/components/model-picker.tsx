@@ -23,6 +23,7 @@ import { modelLabel, modelOrg, providerLabel, providerOrg } from "../labels";
 import { contextVariants, levelLabel, menuModels, modelMatch, providerQuota } from "../model-menu";
 import type { ModelList } from "../reads";
 import { shortcutLabels } from "../shortcuts";
+import { isTouch } from "../use-phone-width";
 import { CommandResults, type PickerGroup, type PickerList } from "./command-picker";
 import { ComposerEditor } from "./composer";
 import { OrgIcon } from "./org-icon";
@@ -240,7 +241,7 @@ export function ModelPicker({ current, unset = "Choose model", list, open, onOpe
 				<ModelSearch list={list} current={current} disabled={disabled || pending} focus={menuShown} onPick={pick} />
 				<div className="border-t border-border p-1">
 					<MenuSubmenu>
-						<MenuSubmenuTrigger disabled={pending || levels.length === 0} value={`${effortValue} · cycle ${shortcutLabels("thinking").join(" or ")}`}>
+						<MenuSubmenuTrigger disabled={pending || levels.length === 0} value={isTouch() ? effortValue : `${effortValue} · cycle ${shortcutLabels("thinking").join(" or ")}`}>
 							Effort
 						</MenuSubmenuTrigger>
 						<MenuSubmenuContent>

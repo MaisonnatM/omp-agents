@@ -150,7 +150,7 @@ export function ProviderTrend({ series, providers, range }: { series: Analytics[
 					</div>
 				)}
 				{buckets.length > 0 && !hasTokens && <p className="mt-2 text-xs text-muted-foreground">No tokens recorded. Select a bucket to inspect costs and requests.</p>}
-				<p id={`${id}-help`} className="mt-3 text-xs text-muted-foreground">Hover or tap a bucket for details. Focus the chart and use Left or Right to move between buckets. Escape dismisses details.</p>
+				<p id={`${id}-help`} className="mt-3 text-xs text-muted-foreground"><span className="pointer-coarse:hidden">Hover or tap a bucket for details. Focus the chart and use Left or Right to move between buckets. Escape dismisses details.</span><span className="hidden pointer-coarse:inline">Tap a bucket for details.</span></p>
 			</div>
 			<details onToggle={event => setShowData(event.currentTarget.open)}>
 				<summary className="w-fit cursor-pointer rounded-sm py-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">View bucket data</summary>

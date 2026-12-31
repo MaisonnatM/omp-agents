@@ -30,7 +30,7 @@ export function ViewerDialog({ title, description, icon: Icon, actions, bodyLabe
 			<DialogContent
 				// The body takes focus, so the arrow keys scroll it and no header tooltip opens.
 				initialFocus={() => body.current}
-				className="fixed top-1/2 left-1/2 z-50 flex h-[calc(100vh-4rem)] w-[min(64rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-hidden"
+				className="fixed top-1/2 left-1/2 z-50 flex h-[calc(100dvh-4rem)] w-[min(64rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-hidden"
 				onKeyDown={zoom && (event => zoomKey(zoom, event))}
 			>
 				<div className="flex items-start gap-4">

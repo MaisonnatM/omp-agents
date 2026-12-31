@@ -84,17 +84,17 @@ export const settingsFiles = (editing: Editing): FileSaver<OmpSettings> => ({
 function FileFrame({ file, controls, children }: { file: ReadOnlyFile; controls?: ReactNode; children: ReactNode }) {
 	return (
 		<div className="flex min-w-0 flex-col gap-2 self-start md:sticky md:top-6" role="region" aria-label={file.pathDisplay}>
-			<div className="flex min-h-7 items-center justify-between gap-3">
-				<p className="flex min-w-0 flex-wrap items-baseline gap-x-3 text-xs text-muted-foreground">
-					<span className="font-mono text-foreground">{file.pathDisplay}</span>
+			<div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+				<p className="flex min-w-0 grow basis-60 flex-wrap items-baseline gap-x-3 text-xs text-muted-foreground">
+					<span className="min-w-0 font-mono wrap-anywhere text-foreground">{file.pathDisplay}</span>
 					{file.body.state === "read" && (
 						<>
-							<span className="tabular-nums">{formatBytes(file.body.size)}</span>
-							<span>Changed {new Date(file.body.modifiedAt).toLocaleString()}</span>
+							<span className="tabular-nums max-phone:hidden">{formatBytes(file.body.size)}</span>
+							<span className="max-phone:hidden">Changed {new Date(file.body.modifiedAt).toLocaleString()}</span>
 						</>
 					)}
 				</p>
-				<div className="flex shrink-0 items-center gap-2">{controls}</div>
+				<div className="flex min-w-0 flex-wrap items-center gap-2">{controls}</div>
 			</div>
 			{children}
 		</div>
@@ -236,7 +236,7 @@ export function FileRail<F extends Pick<OmpFile, "path" | "pathDisplay">>({
 										aria-describedby={description ? id : undefined}
 										onClick={() => onSelect(file.path)}
 										className={cn(
-											"flex w-full flex-col rounded-md py-0.5 pr-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+											"flex w-full flex-col rounded-md py-0.5 pr-2 pointer-coarse:min-h-11 pointer-coarse:justify-center text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
 											file === open && "bg-muted font-medium",
 										)}
 										style={{ paddingLeft: indent }}

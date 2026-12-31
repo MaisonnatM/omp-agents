@@ -10,6 +10,7 @@ import { PAGE_ICON } from "../page-icons";
 import { hashForNotifications, hashForPage, type SettingsRoute, type SidebarTab } from "../routing";
 import { shortcutLabels } from "../shortcuts";
 import { type NavRow, TAB_ROWS } from "../sidebar-tabs";
+import { usePhoneWidth } from "../use-phone-width";
 import { CountPill } from "./count-pill";
 
 /** A row's count and how its accessible name says it. */
@@ -87,6 +88,7 @@ export function SidebarNav({ tabs, current, counts, list, onTab, settingsRoute, 
 /** The Modules row: hovering or clicking it opens a popover listing the modules' tabs, and it shows as current while a module's page is open. */
 function ModulesRow({ tabs, current, onTab }: { tabs: readonly SidebarTab[]; current: NavRow | null; onTab: (tab: SidebarTab) => void }) {
 	const [open, setOpen] = useState(false);
+	const phone = usePhoneWidth();
 	const active = tabs.find(tab => tab === current);
 	return (
 		<SidebarMenuItem>
@@ -94,7 +96,7 @@ function ModulesRow({ tabs, current, onTab }: { tabs: readonly SidebarTab[]; cur
 				<PopoverTrigger render={<SidebarMenuButton size="short" icon={IconBlocks} isActive={active !== undefined} aria-label={active ? `Modules, ${TAB_ROWS[active].label} open` : undefined} />}>
 					Modules
 				</PopoverTrigger>
-				<PopoverContent side="right" align="start" aria-label="Modules" className="w-48 p-1">
+				<PopoverContent side={phone ? "bottom" : "right"} align="start" aria-label="Modules" className="w-48 p-1 pointer-coarse:w-64">
 					<SidebarMenu className="gap-px">
 						{tabs.map(tab => (
 							<SidebarMenuItem key={tab}>

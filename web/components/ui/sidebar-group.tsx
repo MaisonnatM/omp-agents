@@ -120,6 +120,7 @@ const SidebarGroup = forwardRef<HTMLDivElement, SidebarGroupProps>(
     let inner: ReactNode = (
       <>
         {label}
+        {headerActions}
         {children}
       </>
     );
@@ -274,9 +275,9 @@ const SidebarGroupLabel = forwardRef<HTMLDivElement, SidebarGroupLabelProps>(
               ? ({ "--group-actions-pad": `${group.actionsCount * 28 + 6}px` } as CSSProperties)
               : undefined,
           className: cn(
-            "flex h-8 w-full shrink-0 cursor-pointer select-none items-center gap-2 px-2 text-left text-muted-foreground outline-none",
+            "flex h-8 pointer-coarse:h-11 w-full shrink-0 cursor-pointer select-none items-center gap-2 px-2 text-left text-muted-foreground outline-none",
             "transition-colors duration-80 hover:text-muted-foreground",
-            group.actionsCount > 0 && "pr-[var(--group-actions-pad)]",
+            group.actionsCount > 0 && "pr-[var(--group-actions-pad)] pointer-coarse:pr-12",
             "focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]",
             shape.item,
             sizeVariant === "compact" ? "text-[11px]" : "text-[12px]",
@@ -364,7 +365,7 @@ const SidebarGroupAction = forwardRef<HTMLButtonElement, SidebarGroupActionProps
         "data-sidebar": "group-action",
         className: cn(
           inCluster
-            ? "relative flex size-6 items-center justify-center text-muted-foreground outline-none"
+            ? "touch-target relative flex size-6 pointer-coarse:size-9 items-center justify-center text-muted-foreground outline-none"
             // size-6 matches the rows' action hit-box, and right-3.5 puts that
             // 24px box's centre 26px from the sidebar's inner edge — the axis
             // the rows' badges and actions already sit on.

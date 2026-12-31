@@ -5,6 +5,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { SPLIT_CLICK } from "../labels";
 import { shortcutLabels } from "../shortcuts";
+import { isTouch } from "../use-phone-width";
 import { useDashboardActions } from "./dashboard-context";
 import { Callout } from "./integrations/integration-row";
 
@@ -15,7 +16,7 @@ export function EmptyHome({ live, rosterError }: { live: boolean; rosterError: s
 		<Empty className="m-auto max-w-lg flex-none">
 			<EmptyHeader>
 				<EmptyTitle>{live ? "Select a session" : "No sessions are running"}</EmptyTitle>
-				<EmptyDescription>{live ? `Choose a session to see its conversation. ${SPLIT_CLICK} more to see up to four side by side.` : "Start a session here, or return to setup whenever you need it."}</EmptyDescription>
+				<EmptyDescription>{live ? `Choose a session to see its conversation.${isTouch() ? "" : ` ${SPLIT_CLICK} more to see up to four side by side.`}` : "Start a session here, or return to setup whenever you need it."}</EmptyDescription>
 			</EmptyHeader>
 			<div className="flex flex-wrap justify-center gap-2">
 				<Tooltip content="Start a new session" shortcut={shortcutLabels("newSession")}>

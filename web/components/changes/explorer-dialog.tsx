@@ -9,7 +9,7 @@ export function ExplorerDialog({ title, actions, children, onClose }: { title: R
 	return (
 		<Dialog open onOpenChange={next => !next && onClose()}>
 			<DialogBackdrop />
-			<DialogContent className="fixed top-1/2 left-1/2 z-50 flex h-[calc(100vh-4rem)] w-[min(96rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md outline-hidden">
+			<DialogContent className="fixed top-1/2 left-1/2 z-50 flex h-[calc(100dvh-4rem)] w-[min(96rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md outline-hidden">
 				<div className="flex items-center gap-4 border-b border-border py-2 pr-2 pl-4">
 					<DialogTitle className="min-w-0 flex-1 truncate text-sm font-medium">{title}</DialogTitle>
 					{actions}

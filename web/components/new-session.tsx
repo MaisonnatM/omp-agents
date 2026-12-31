@@ -376,7 +376,7 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 				busy={false}
 				onClose={() => onClose?.()}
 				// Tall enough that the scene shows under the welcome; the composer keeps the conversation's width.
-				className="top-[10vh] h-[min(80vh,calc(100vh-2rem))] w-[min(64rem,calc(100vw-2rem))] overflow-hidden"
+				className="top-[10vh] h-[min(80dvh,calc(100dvh-2rem))] w-[min(64rem,calc(100vw-2rem))] overflow-hidden handheld:top-0 handheld:h-dvh handheld:max-h-none handheld:w-full handheld:rounded-none handheld:border-0 handheld:pt-[env(safe-area-inset-top)] handheld:pb-[env(safe-area-inset-bottom)]"
 				initialFocus={() => composerBox.current?.querySelector<HTMLElement>("[contenteditable='true']") ?? null}
 			>
 				<FormDialogHeader
@@ -515,7 +515,7 @@ function SkillToggle({ name, state, onToggle, disabled }: { name: string; state:
 }
 
 const HEADER_PILL =
-	"inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium ring-1 ring-border ring-inset transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none disabled:opacity-50";
+	"inline-flex h-7 pointer-coarse:h-11 items-center gap-1.5 rounded-full px-3 text-xs font-medium ring-1 ring-border ring-inset transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none disabled:opacity-50";
 
 /** The header's Private switch: an outlined pill while off, a filled one with a close mark while on. */
 function PrivatePill({ on, onToggle, disabled }: { on: boolean; onToggle: () => void; disabled: boolean }) {

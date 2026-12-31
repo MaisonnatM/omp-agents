@@ -4,7 +4,7 @@
  * what the list shows while the search or **Filter** keep nothing.
  */
 import { IconCrossMedium, IconFilter1, IconSettingsSliderHor } from "central-icons";
-import { type ComponentType, type ReactNode, type Ref, type RefObject, useRef, useState } from "react";
+import { type ComponentType, type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from "react";
 import type { ControlId } from "../../src/shared/activity";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuCheckItem, MenuRadioGroup, MenuRadioItem, MenuSubmenu, MenuSubmenuContent, MenuSubmenuTrigger } from "@/components/ui/menu";
@@ -233,8 +233,17 @@ function FilterChips({ fields, clearControl, onClearAll, filterRef }: { fields: 
 
 /** The tabs above a list, a pressed button per view in `views` order, `picked` pressed; `null` presses none, as for a filter that matches no view. */
 export function ViewTabs<V extends string>({ views, labelOf, picked, control, onPick }: { views: readonly V[]; labelOf: (view: V) => string; picked: V | null; control: ControlId; onPick: (view: V) => void }) {
+	const row = useRef<HTMLDivElement>(null);
+	// On a touch screen the views share one row that scrolls sideways, so the pressed one moves into sight.
+	useEffect(() => {
+		const pressed = picked === null ? null : row.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+		if (!row.current || !pressed) return;
+		const strip = row.current.getBoundingClientRect();
+		const tab = pressed.getBoundingClientRect();
+		if (tab.left < strip.left || tab.right > strip.right) row.current.scrollLeft += tab.left + tab.width / 2 - (strip.left + strip.width / 2);
+	}, [picked]);
 	return (
-		<div role="group" aria-label="View" className="flex min-w-0 flex-wrap gap-1.5">
+		<div ref={row} role="group" aria-label="View" className="flex min-w-0 flex-wrap gap-1.5 pointer-coarse:-my-1 pointer-coarse:flex-nowrap pointer-coarse:overflow-x-auto pointer-coarse:py-1 pointer-coarse:[scrollbar-width:none] pointer-coarse:*:shrink-0">
 			{views.map(view => (
 				<Button {...activityControl(control)} key={view} variant="tertiary" size="compact" active={view === picked} aria-pressed={view === picked} onClick={() => onPick(view)}>
 					{labelOf(view)}

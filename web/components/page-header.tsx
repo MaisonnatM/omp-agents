@@ -31,11 +31,11 @@ export function Header({ title, meta, status, alert = false, leading, trailing, 
 	const titleShown = useContext(HeaderTitleShown);
 	return (
 		<header className="@container/header shrink-0 border-b border-border">
-			<div className="flex min-h-(--page-header-height) flex-wrap items-center gap-x-4 px-6 max-phone:px-3">
-				<div className={cn("group/reveal flex min-h-(--page-header-height) max-w-max min-w-0 grow basis-64 items-center gap-2", tight && "@max-lg/header:basis-40")}>
+			<div className="flex min-h-(--page-header-height) flex-wrap items-center gap-x-4 px-6 max-phone:px-3 handheld:gap-x-2">
+				<div className={cn("group/reveal flex min-h-(--page-header-height) max-w-max min-w-0 grow basis-64 items-center gap-2 handheld:basis-32 handheld:gap-1 handheld:pl-(--sidebar-toggle-clearance)", tight && "@max-lg/header:basis-40")}>
 					{leading}
 					<div className="min-w-0">
-						<h2 className={cn("truncate text-sm font-medium", !titleShown && "sr-only")}>{title}</h2>
+						<h2 className={cn("truncate text-sm font-medium handheld:text-base", !titleShown && "sr-only")}>{title}</h2>
 						{meta !== undefined && <p className="truncate text-xs text-muted-foreground">{meta}</p>}
 					</div>
 					{trailing !== undefined && (
@@ -44,7 +44,7 @@ export function Header({ title, meta, status, alert = false, leading, trailing, 
 						</div>
 					)}
 				</div>
-				<div className="ml-auto flex min-h-10 max-w-full shrink-0 flex-wrap items-center justify-end gap-3 gap-y-2 py-1.5">
+				<div className="ml-auto flex min-h-10 max-w-full shrink-0 flex-wrap items-center justify-end gap-3 gap-y-2 py-1.5 handheld:gap-x-1">
 					{status !== undefined && (
 						<span className={cn("text-xs", alert ? "text-destructive-foreground" : "text-muted-foreground")} data-status>
 							{status}

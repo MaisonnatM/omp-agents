@@ -21,6 +21,8 @@ const buttonVariants = cva(
     "transition-colors duration-80",
     "disabled:opacity-50 disabled:pointer-events-none",
     "focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]",
+    // Under a finger a button takes taps over at least 44px, whatever its box.
+    "touch-target",
   ],
   {
     variants: {
@@ -36,12 +38,12 @@ const buttonVariants = cva(
         glass: "text-foreground",
       },
       size: {
-        default: "h-9 px-4 text-[13px] gap-1.5",
-        compact: "h-7 px-3 text-[12px] gap-1",
-        xs: "h-6 px-2 text-xs gap-1",
-        icon: "h-9 w-9 p-0 [&_svg]:h-4 [&_svg]:w-4",
-        "icon-compact": "h-7 w-7 p-0 [&_svg]:h-3.5 [&_svg]:w-3.5",
-        "icon-xs": "size-6 p-0 [&_svg]:size-3.5",
+        default: "h-9 px-4 text-[13px] gap-1.5 pointer-coarse:h-11 pointer-coarse:text-[15px]",
+        compact: "h-7 px-3 text-[12px] gap-1 pointer-coarse:h-9 pointer-coarse:text-[13px]",
+        xs: "h-6 px-2 text-xs gap-1 pointer-coarse:h-8",
+        icon: "h-9 w-9 p-0 [&_svg]:h-4 [&_svg]:w-4 pointer-coarse:size-11",
+        "icon-compact": "h-7 w-7 p-0 [&_svg]:h-3.5 [&_svg]:w-3.5 pointer-coarse:size-9 pointer-coarse:[&_svg]:size-4.5",
+        "icon-xs": "size-6 p-0 [&_svg]:size-3.5 pointer-coarse:size-8",
       },
       iconLeft: { true: "" },
       iconRight: { true: "" },
