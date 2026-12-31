@@ -21,18 +21,27 @@ const sizeOf = (file: string): number => statSync(file, { throwIfNoEntry: false 
 export default function imageWait(pi: ExtensionAPI) {
 	/** The calls running now that may make a file. */
 	const calls = new Set<string>();
+	/** When each read running now started. */
+	const reads = new Map<string, number>();
 	pi.on("tool_execution_start", event => {
 		if (MAKERS.has(event.toolName)) calls.add(event.toolCallId);
+		else if (event.toolName === "read") reads.set(event.toolCallId, Date.now());
 	});
 	pi.on("tool_execution_end", event => {
 		calls.delete(event.toolCallId);
+		reads.delete(event.toolCallId);
 	});
-	pi.on("agent_end", () => calls.clear());
+	pi.on("agent_end", () => {
+		calls.clear();
+		reads.clear();
+	});
 
 	pi.on("tool_result", async (event, ctx) => {
 		const { path } = event.input as { path?: unknown };
 		if (event.toolName !== "read" || !event.isError || typeof path !== "string" || !IMAGE.test(path) || /^[a-z][\w+.-]*:\/\//i.test(path)) return;
 		const file = resolve(ctx.cwd, path.replace(/^~(?=\/)/, homedir()));
+		// An image last written before the read started failed for another reason, such as its size, so omp's own error stands.
+		if ((statSync(file, { throwIfNoEntry: false })?.ctimeMs ?? Infinity) < (reads.get(event.toolCallId) ?? 0)) return;
 		// The eval cell that made this read waits for it, so it cannot make the file meanwhile.
 		const running = () => [...calls].some(id => id !== event.parentToolCallId) || (ctx.getAsyncJobSnapshot()?.running ?? []).some(job => job.type !== "task");
 		if (!existsSync(file) && !running()) return;
