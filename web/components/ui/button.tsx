@@ -21,8 +21,8 @@ const buttonVariants = cva(
     "transition-colors duration-80",
     "disabled:opacity-50 disabled:pointer-events-none",
     "focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]",
-    // Under a finger a button also takes taps 4px above and below its box.
-    "pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1",
+    // Under a finger a button takes taps over at least 44px, whatever its box.
+    "touch-target",
   ],
   {
     variants: {

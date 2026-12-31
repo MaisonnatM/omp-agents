@@ -11,7 +11,7 @@ export const TONE_CLASS: Record<Tone, { text: string; bar: string }> = {
 	ok: { text: "text-foreground", bar: "bg-foreground/60" },
 };
 
-const TILE = "flex min-w-0 flex-col gap-1 rounded-md px-1.5 py-1 text-left tabular-nums outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring";
+const TILE = "flex min-w-0 flex-col gap-1 rounded-md px-1.5 py-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center text-left tabular-nums outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring";
 
 /** A full-width bar filled to `fill`, 0 to 1, or left empty for `null`. */
 export function GaugeBar({ fill, tone }: { fill: number | null; tone: Tone }) {

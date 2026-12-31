@@ -31,7 +31,7 @@ export function WindowHeader({ className }: { className?: string }) {
 	return (
 		<div
 			className={cn(
-				"flex h-(--page-top) min-w-0 items-center gap-1 select-none handheld:hidden [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]",
+				"flex h-(--page-top) min-w-0 items-center gap-1 select-none handheld:hidden pointer-coarse:[--sidebar-toggle-clearance:3rem] [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]",
 				// A closed sidebar's toggle sits over the row's left end, past the desktop window's buttons.
 				"phone:group-has-[#sessions-sidebar[inert]]/window:pl-[calc(env(titlebar-area-x,0px)+var(--sidebar-toggle-clearance))] max-phone:pl-[max(var(--sidebar-toggle-clearance),env(titlebar-area-x,0px))]",
 				className,

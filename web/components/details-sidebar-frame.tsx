@@ -248,7 +248,7 @@ export function DetailsSidebarFrame<T extends string>({ label, storageKey, defau
 				{/* Content-box, so the hairline sits under the full header height, level with the page header's beside it. */}
 				<SidebarHeader className="box-content h-(--page-header-height) flex-row items-center gap-1 border-b border-border px-2 py-0">
 					<h2 className="sr-only">{label}</h2>
-					<TabsPrimitive.TabsList ref={list} aria-label={label} onScroll={edges.onScroll} style={edges.style} className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
+					<TabsPrimitive.TabsList ref={list} aria-label={label} onScroll={edges.onScroll} style={edges.style} className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] pointer-coarse:self-stretch">
 						{shown.map(each => (
 							<DetailsTabChip key={each.value} tab={each} active={each.value === active} onClose={each.value === defaultTab ? null : byKey => close(each.value, byKey)} />
 						))}

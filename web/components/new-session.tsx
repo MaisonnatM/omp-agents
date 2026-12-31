@@ -515,7 +515,7 @@ function SkillToggle({ name, state, onToggle, disabled }: { name: string; state:
 }
 
 const HEADER_PILL =
-	"inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium ring-1 ring-border ring-inset transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none disabled:opacity-50";
+	"inline-flex h-7 pointer-coarse:h-11 items-center gap-1.5 rounded-full px-3 text-xs font-medium ring-1 ring-border ring-inset transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none disabled:opacity-50";
 
 /** The header's Private switch: an outlined pill while off, a filled one with a close mark while on. */
 function PrivatePill({ on, onToggle, disabled }: { on: boolean; onToggle: () => void; disabled: boolean }) {

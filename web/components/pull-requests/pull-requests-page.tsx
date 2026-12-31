@@ -448,7 +448,7 @@ function PullRequestsOverview({ hosts, past, route, onExpand }: PullRequestsPage
 							<RebaseBehindButton pulls={pulls} />
 							<MergeReadyButton pulls={pulls} />
 							<span {...activityControl("pull-requests.search")}>
-								<SearchField label="Search pull requests" placeholder="Search" query={query} onQuery={setQuery} className="w-36" />
+								<SearchField label="Search pull requests" placeholder="Search" query={query} onQuery={setQuery} className="w-36 handheld:w-24" />
 							</span>
 							{pulls.everyRepo.length > 0 && <NewPullRequestButton everyRepo={pulls.everyRepo} />}
 						</>

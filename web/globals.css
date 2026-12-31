@@ -152,6 +152,21 @@
   }
 }
 
+/* Under a finger a control smaller than 44px takes taps over a centered 44px area; its element is positioned, and its looks stay as they are. */
+@utility touch-target {
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 2.75rem);
+      height: max(100%, 2.75rem);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
 /* On a phone the page's own header is the only bar, as tall as a finger needs, with the sidebar's toggle at its left end. */
 @media (width < 45rem) and (pointer: coarse) {
   :root {

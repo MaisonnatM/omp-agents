@@ -169,8 +169,7 @@ export function SidebarToggle({ side, open, onToggle }: SidebarToggleProps) {
 				{...activityControl(side === "left" ? "sidebar.left.toggle" : "sidebar.right.toggle")}
 				variant="ghost"
 				size="icon-compact"
-				// On a touch screen the left toggle, alone in its corner, also takes taps up to 4px outside its 36px box, the 44px a finger needs; the right one sits among the header's buttons, whose taps that margin would take.
-				className={cn("shrink-0 text-muted-foreground", side === "left" && "pointer-coarse:after:-inset-1")}
+				className="shrink-0 text-muted-foreground"
 				aria-label={`${name} sidebar`}
 				aria-expanded={open}
 				aria-controls={id}
@@ -324,7 +323,7 @@ export function DashboardSidebar({ side, panel, onResize, onToggle, address, cla
 					className={cn(
 						"absolute top-[calc((var(--window-header-height)-1.75rem)/2)] flex items-center gap-0.5 [-webkit-app-region:no-drag]",
 						// A closed sidebar leaves no strip: its toggle floats over the header's left end, past the desktop app's window buttons, which `WindowHeader` keeps clear.
-						"handheld:top-[calc((var(--window-header-height)-2.25rem)/2)]",
+						"pointer-coarse:top-[calc((var(--window-header-height)-2.25rem)/2)]",
 						floatingOpen ? "z-50 -translate-x-full transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none" : panel.floating ? "left-[9px] z-20 handheld:left-1.5" : panel.open ? "right-[9px] z-10" : "left-[calc(env(titlebar-area-x,0px)+9px)] z-20",
 					)}
 					// Remounts as a floating sidebar opens, so the buttons fade in at its far edge instead of jumping there.

@@ -275,7 +275,7 @@ const SidebarGroupLabel = forwardRef<HTMLDivElement, SidebarGroupLabelProps>(
               ? ({ "--group-actions-pad": `${group.actionsCount * 28 + 6}px` } as CSSProperties)
               : undefined,
           className: cn(
-            "flex h-8 w-full shrink-0 cursor-pointer select-none items-center gap-2 px-2 text-left text-muted-foreground outline-none",
+            "flex h-8 pointer-coarse:h-11 w-full shrink-0 cursor-pointer select-none items-center gap-2 px-2 text-left text-muted-foreground outline-none",
             "transition-colors duration-80 hover:text-muted-foreground",
             group.actionsCount > 0 && "pr-[var(--group-actions-pad)] pointer-coarse:pr-12",
             "focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]",

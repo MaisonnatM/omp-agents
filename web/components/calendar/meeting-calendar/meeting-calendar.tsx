@@ -642,9 +642,9 @@ button.ui-mcal__day:hover { background: var(--ui-mcal-fill); }
 }
 /* Under a finger the header's buttons grow */
 @media (pointer: coarse) {
-  .ui-mcal__today, .ui-mcal__step { height: 36px; }
-  .ui-mcal__step { width: 36px; }
-  .ui-mcal__view { height: 34px; font-size: 13px; }
+  .ui-mcal__today, .ui-mcal__step { height: 44px; }
+  .ui-mcal__step { width: 44px; }
+  .ui-mcal__view { height: 44px; font-size: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

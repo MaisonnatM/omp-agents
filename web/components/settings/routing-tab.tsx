@@ -363,7 +363,7 @@ function ProfilesSection({ profiles, editing }: { profiles: ModelProfileSummary[
 				</form>
 			)}
 			{profiles.length === 0 ? (
-				<p className="text-sm text-muted-foreground">No profiles yet. Save the routing below to switch back to it in one click.</p>
+				<p className="text-sm text-muted-foreground">No profiles yet. Save the routing below to switch back to it in one step.</p>
 			) : (
 				<ul className="flex flex-wrap gap-2">
 					{profiles.map(profile => {

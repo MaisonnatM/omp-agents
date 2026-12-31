@@ -139,7 +139,7 @@ function RepoMemory({ scope, repos, view }: { scope: ProjectMemoryRepo | null; r
 		<div className="flex h-full min-h-0 flex-col">
 			<div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
 				<RepoPicker scope={scope} repos={repos} />
-				<div role="group" aria-label="Kind" className="flex items-center gap-1">
+				<div role="group" aria-label="Kind" className="flex items-center gap-1 max-phone:order-last max-phone:w-full">
 					{chips.map(chip => (
 						<Button key={chip.label} variant="ghost" size="compact" active={kind === chip.value} aria-pressed={kind === chip.value} onClick={() => setKind(chip.value)}>
 							{chip.value !== null && <KindDot kind={chip.value} />}
@@ -148,8 +148,8 @@ function RepoMemory({ scope, repos, view }: { scope: ProjectMemoryRepo | null; r
 						</Button>
 					))}
 				</div>
-				<div className="ml-auto flex items-center gap-2">
-					<SearchField label="Search memories" placeholder="Search" query={query} onQuery={setQuery} className="w-36" />
+				<div className="ml-auto flex items-center gap-2 max-phone:min-w-0 max-phone:flex-1 max-phone:justify-end">
+					<SearchField label="Search memories" placeholder="Search" query={query} onQuery={setQuery} className="w-36 max-phone:w-full" />
 					{scope !== null && (
 						<Button ref={newButton} variant="ghost" size="compact" leadingIcon={IconPlusSmall} onClick={() => setOpen("new")} {...activityControl("memory.project.add")}>
 							New memory
@@ -216,7 +216,8 @@ function RepoMemory({ scope, repos, view }: { scope: ProjectMemoryRepo | null; r
 	);
 }
 
-const HEAD = "h-9 px-2 text-left text-xs font-medium text-muted-foreground";
+/** On a phone's width Line is the only column left, so the head draws nothing; it stays in the table, whose first row sets the columns' widths. */
+const HEAD = "h-9 px-2 text-left text-xs font-medium text-muted-foreground @max-lg:h-0 @max-lg:py-0 @max-lg:text-[0px] @max-lg:leading-none";
 
 /** A column too wide for a narrow table shrinks to nothing rather than leaving the table, so the kind headers' span still matches the columns. */
 const NO_SLUG = "@max-3xl:invisible @max-3xl:w-0 @max-3xl:p-0";
@@ -253,7 +254,7 @@ function MemoryTable({
 		<table className="w-full table-fixed border-collapse text-sm">
 			<caption className="sr-only">{caption}</caption>
 			<thead className="sticky top-0 z-2 bg-background">
-				<tr className="border-b border-border">
+				<tr className="border-b border-border @max-lg:border-0">
 					<th scope="col" className={cn(HEAD, "w-52 pl-4", NO_SLUG)}>
 						Slug
 					</th>
@@ -277,7 +278,7 @@ function MemoryTable({
 				<tbody key={group.kind}>
 					{grouped && (
 						<tr>
-							<th colSpan={withProject ? 5 : 4} scope="colgroup" className="sticky top-9 z-1 h-9 border-b border-border bg-muted/80 pl-4 text-left text-xs font-medium backdrop-blur">
+							<th colSpan={withProject ? 5 : 4} scope="colgroup" className="sticky top-9 z-1 h-9 @max-lg:top-0 border-b border-border bg-muted/80 pl-4 text-left text-xs font-medium backdrop-blur">
 								<span className="flex items-center gap-2">
 									<KindDot kind={group.kind} />
 									{KIND_LABELS[group.kind]}

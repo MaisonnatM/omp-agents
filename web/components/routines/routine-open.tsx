@@ -201,7 +201,7 @@ export function ScheduleEditor({ routine, disabled }: { routine: Routine; disabl
 						<Radio
 							key={cadence}
 							value={cadence}
-							className="inline-flex h-6 cursor-pointer items-center rounded-md px-2.5 text-xs font-medium text-muted-foreground outline-none transition-colors select-none hover:bg-background/55 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[checked]:bg-background data-[checked]:text-foreground data-[checked]:shadow-xs/10 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60 motion-reduce:transition-none dark:hover:bg-input/32 dark:data-[checked]:bg-input/72"
+							className="touch-target relative inline-flex h-6 pointer-coarse:h-8 cursor-pointer items-center rounded-md px-2.5 text-xs font-medium text-muted-foreground outline-none transition-colors select-none hover:bg-background/55 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[checked]:bg-background data-[checked]:text-foreground data-[checked]:shadow-xs/10 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60 motion-reduce:transition-none dark:hover:bg-input/32 dark:data-[checked]:bg-input/72"
 						>
 							{CADENCES[cadence].label}
 						</Radio>
@@ -216,7 +216,7 @@ export function ScheduleEditor({ routine, disabled }: { routine: Routine; disabl
 						onChange={event => setTime(event.target.value)}
 						onBlur={saveTime}
 						onKeyDown={event => event.key === "Enter" && saveTime()}
-						className={cn(FIELD, "h-7 w-auto tabular-nums")}
+						className={cn(FIELD, "w-auto tabular-nums")}
 					/>
 				)}
 				{compact?.cadence === "weekly" && (

@@ -266,7 +266,7 @@ export function App() {
 				<ScheduledSends.Provider value={state.scheduled}>
 					<OpenProjectsContext.Provider value={projects}>
 					<SessionListsContext.Provider value={sessions}>
-						<div className="relative isolate flex h-svh flex-col bg-sidebar handheld:h-dvh handheld:overflow-x-clip handheld:bg-background handheld:pt-[env(safe-area-inset-top)] handheld:pr-[env(safe-area-inset-right)] handheld:pb-[env(safe-area-inset-bottom)] handheld:pl-[env(safe-area-inset-left)]">
+						<div className="relative isolate flex h-svh flex-col bg-sidebar handheld:h-dvh handheld:overflow-x-clip handheld:bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
 							<ThemeBackdrop />
 							{/* The sidebar runs the window's height; the page and the details sidebar, each an inset panel on the sidebar's color, sit right of it, under the header while the sidebar is closed. */}
 							<SidebarProvider

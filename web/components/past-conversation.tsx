@@ -46,6 +46,16 @@ export function PastConversation({ sessionId, session, fork, onFork, threads, re
 	const phone = usePhoneWidth();
 	// On a phone the title needs the room, and Resume already says a session that ended normally is read-only.
 	const plain = session !== null && !foreign && !session.ended;
+	/** Resume, in the header, or on a phone at the page's foot, where a live session has its message box, so the title keeps the header. */
+	const resumeButton = (size: "compact" | "default", className: string) =>
+		session &&
+		!foreign && (
+			<Tooltip content="Start omp on this session's file from this dashboard, as omp --resume does, and continue it here.">
+				<Button size={size} className={className} onClick={onResume} disabled={resume?.phase === "starting"} aria-busy={resuming || undefined}>
+					{resuming ? "Resuming…" : "Resume"}
+				</Button>
+			</Tooltip>
+		);
 	return (
 		<MessageScrollerProvider autoScroll>
 			<div className="flex h-full min-h-0 flex-1 flex-col">
@@ -57,18 +67,7 @@ export function PastConversation({ sessionId, session, fork, onFork, threads, re
 						alert={false}
 					>
 						<SessionLinks view={view} sessionId={sessionId} facts={session} />
-						{session && !foreign && (
-									<Tooltip content="Start omp on this session's file from this dashboard, as omp --resume does, and continue it here.">
-										<Button
-											size="compact"
-											onClick={onResume}
-											disabled={resume?.phase === "starting"}
-											aria-busy={resuming || undefined}
-										>
-											{resuming ? "Resuming…" : "Resume"}
-										</Button>
-									</Tooltip>
-						)}
+						{resumeButton("compact", "handheld:hidden")}
 						{session && movableToPast(session) && (
 							<Button size="compact" variant="outline" onClick={() => send({ t: "move-to-past", sessionId })}>
 								Move to past
@@ -87,6 +86,7 @@ export function PastConversation({ sessionId, session, fork, onFork, threads, re
 				) : (
 					<Transcript view={view} working={false} fork={foreign ? null : fork} onFork={foreign ? undefined : onFork} threads={foreign ? undefined : threads} />
 				)}
+				{header && session && !foreign && <div className="hidden shrink-0 border-t border-border px-3 py-2 handheld:block">{resumeButton("default", "w-full")}</div>}
 			</div>
 		</MessageScrollerProvider>
 	);

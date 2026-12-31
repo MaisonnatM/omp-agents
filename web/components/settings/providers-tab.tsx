@@ -166,9 +166,9 @@ function AccountLine({ provider, account, numbered, place }: { provider: ModelPr
 	return (
 		<div className="flex items-center gap-3 text-sm max-phone:flex-wrap max-phone:justify-end max-phone:gap-y-1">
 			{numbered && <span className="w-4 shrink-0 text-xs tabular-nums text-muted-foreground">{place && place.index + 1}</span>}
-			<div className="min-w-0 flex-1 max-phone:flex max-phone:min-w-3/4 max-phone:items-baseline">
-				<span className="truncate max-phone:min-w-0">{account.label}</span>
-				<span className="ms-2 text-xs text-muted-foreground max-phone:shrink-0">{account.kind === "oauth" ? "Sign-in" : "API key"}</span>
+			<div className="flex min-w-0 flex-1 items-baseline max-phone:min-w-3/4">
+				<span className="min-w-0 truncate">{account.label}</span>
+				<span className="ms-2 shrink-0 text-xs text-muted-foreground">{account.kind === "oauth" ? "Sign-in" : "API key"}</span>
 			</div>
 			{place && (
 				<div className="flex shrink-0 items-center">
@@ -355,7 +355,7 @@ export function ProviderGroups({ answer: { providers, login }, epoch = 0 }: { an
 				providers={shown}
 				login={login}
 				filter={
-					<label className="flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-sm">
+					<label className="flex h-7 pointer-coarse:h-11 items-center gap-1.5 rounded-md border border-border px-2 text-sm">
 						<span className="sr-only">Search providers</span>
 						<input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search" className="w-36 bg-transparent outline-none" />
 					</label>

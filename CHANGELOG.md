@@ -8,6 +8,8 @@ The dashboard shows the same lines in Settings › What's new.
 - On a phone, buttons, tabs, and sidebar rows are bigger, so they are easier to hit with a finger, and hints for keyboard keys no longer show.
 - On a phone, the sidebar slides in, and a swipe to the left closes it. The button that starts a session in a Workspace now always shows there.
 - On a phone, the memory list shows two lines of each memory, and the model settings fit the screen instead of running off its edge.
+- On a phone, Resume now sits at the bottom of a past session, so the session's title has room at the top, and short messages show at the bottom of a page instead of over its first lines.
+- On a phone held sideways, Settings no longer opens scrolled down, the page keeps clear of the notch, and the Routines and Providers pages no longer draw text over their buttons.
 
 ## 2026-12-30
 - A build or a test in the session you are looking at now finishes much sooner on a Mac, since it no longer runs only on the slow part of the processor. Work in other sessions still gives way to it.

@@ -70,7 +70,7 @@ export function FolderRows<T extends { path: string }>({
 						<button
 							type="button"
 							aria-expanded={!shut}
-							className="group/folder flex h-7 w-full items-center gap-1 rounded-md pr-1.5 text-left text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+							className="group/folder flex h-7 pointer-coarse:h-11 w-full items-center gap-1 rounded-md pr-1.5 text-left text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
 							style={{ paddingLeft: indentOf(depth) }}
 							onClick={() => folders.toggle(child.path)}
 						>

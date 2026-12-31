@@ -6,6 +6,7 @@ import { isPhonePage } from "../../api";
 import type { ReadState } from "../../reads";
 import { ompSettingsFiles } from "../../omp-settings";
 import { desktopOnlySection, hashForSettings, SETTINGS_SECTIONS, type SettingsSection } from "../../routing";
+import { usePhoneWidth } from "../../use-phone-width";
 import { Header } from "../page-header";
 import { AnalyticsTab } from "./analytics-tab";
 import { ActivityTab } from "./activity-tab";
@@ -114,6 +115,7 @@ export function SettingsPage({
 }) {
 	const { settings, editing } = useSettingsEditing(cwd);
 	const [openFile, setOpenFile] = useState<string | null>(null);
+	const phone = usePhoneWidth();
 	// Every section shares one scroller, so a newly opened one would start at the last one's offset.
 	const scroller = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
@@ -160,7 +162,7 @@ export function SettingsPage({
 	return (
 		<div className="flex h-full min-h-0 flex-1 flex-col">
 			{shown.group === "workspace" ? (
-				<Header title={shown.label} meta={cwd === null ? shown.meta.none : shown.meta.workspace}>
+				<Header title={shown.label} meta={phone ? undefined : cwd === null ? shown.meta.none : shown.meta.workspace}>
 					<WorkspacePicker cwd={cwd} workspaces={workspaces} onPick={onPickWorkspace} />
 				</Header>
 			) : (

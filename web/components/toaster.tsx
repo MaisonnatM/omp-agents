@@ -94,8 +94,8 @@ const stackRoom = (height: number | null): string => (height ? `${height + 8}px`
  * The page's newest toast at the top center, after its source when it has one; a second toast would bury the page, so
  * the next one waits under it. It sits below the page's header, so it never covers the page's title. Every toast
  * gets a round close button on its corner, shown on hover or focus; on a touch screen it always shows, at the toast's left end. What
- * {@link UnderToasts} draws sits in the bottom-right corner; on a phone it sits below the toast, measuring it. While a
- * phone's Sessions sidebar is open the toast moves to the bottom, off the sidebar's first rows. While a
+ * {@link UnderToasts} draws sits in the bottom-right corner; on a narrow screen it sits at the top, below a toast that is there too, measuring it. On a
+ * touch screen the toast sits at the bottom, off the page's first rows and above a past session's Resume, except over a session with a message box, where it stays at the top. While a
  * modal dialog is open the toasts hide, since UI SDK keeps them above every popup and they would cover its top. While
  * the Browser's Studio is open they sit over its stage, below its header and the stage's own bar of buttons.
  */
@@ -110,14 +110,14 @@ export function Toaster() {
 				side="top"
 				align="center"
 				maxVisible={1}
-				className="top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)] left-1/2 w-104 max-w-[calc(100vw-2rem)] -translate-x-1/2 *:flex *:flex-col *:gap-2 max-phone:max-w-[calc(100vw-1rem)] handheld:[body:has(#sessions-sidebar:not([inert]))_&]:top-auto handheld:[body:has(#sessions-sidebar:not([inert]))_&]:bottom-[calc(env(safe-area-inset-bottom)+3.5rem)] [body:has([data-studio])_&]:top-[calc(var(--title-bar-height)+5.75rem)] [body:has([role=dialog][aria-modal=true])_&]:invisible"
+				className="top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)] left-1/2 w-104 max-w-[calc(100vw-2rem)] -translate-x-1/2 *:flex *:flex-col *:gap-2 max-phone:max-w-[calc(100vw-1rem)] pointer-coarse:top-auto pointer-coarse:bottom-[calc(env(safe-area-inset-bottom)+5rem)] phone:[body:has(main_[contenteditable=true])_&]:top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)] phone:[body:has(main_[contenteditable=true])_&]:bottom-auto handheld:[body:has(#sessions-sidebar[inert]):has(main_[contenteditable=true])_&]:top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)] handheld:[body:has(#sessions-sidebar[inert]):has(main_[contenteditable=true])_&]:bottom-auto [body:has([data-studio])_&]:top-[calc(var(--title-bar-height)+5.75rem)] [body:has([data-studio])_&]:bottom-auto [body:has([role=dialog][aria-modal=true])_&]:invisible"
 			>
 				{toast => <ToastCard toast={toast} />}
 			</ToastRegion>
 			<div
 				ref={placeCorner}
 				style={{ "--over-corner": stackRoom(regionHeight) } as CSSProperties}
-				className="pointer-events-none fixed right-4 bottom-10 z-50 flex w-96 max-w-[calc(100vw-2rem)] flex-col items-end gap-2 *:pointer-events-auto max-phone:top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem+var(--over-corner))] max-phone:right-2 max-phone:bottom-auto max-phone:max-w-[calc(100vw-1rem)]"
+				className="pointer-events-none fixed right-4 bottom-10 phone:pointer-coarse:bottom-[calc(env(safe-area-inset-bottom)+5rem+var(--over-corner))] z-50 flex w-96 max-w-[calc(100vw-2rem)] flex-col items-end gap-2 *:pointer-events-auto max-phone:top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem+var(--over-corner))] max-phone:right-2 max-phone:bottom-auto max-phone:max-w-[calc(100vw-1rem)] handheld:[body:not(:has(main_[contenteditable=true]))_&]:top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)]"
 			/>
 		</>
 	);
@@ -135,7 +135,7 @@ function Elapsed({ since }: { since: number }) {
 	return <span aria-hidden className="shrink-0 text-xs tabular-nums text-muted-foreground">{clockWords(now - since)}</span>;
 }
 
-/** One toast; on a phone, where they sit at the top, a swipe up or right puts it away, and it follows the finger. */
+/** One toast; on a narrow screen a swipe up or right puts it away, and it follows the finger. */
 function ToastCard({ toast }: { toast: QueuedToast<ReactNode> }) {
 	const data = toast.data as ToastData | undefined;
 	const loading = toast.type === "loading";

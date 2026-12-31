@@ -1,4 +1,5 @@
 /** A routine's editor: its name, model, task, schedules, triggers saved together. */
+import { IconChevronLeftSmall } from "central-icons";
 import { Fragment, type ReactNode, useContext, useId, useState } from "react";
 import { COMMAND_TIME_LIMIT, hookPath, newHookToken, type RoutineSpec, TRIGGER_KINDS, type TriggerKind, type Weekday } from "../../../src/routines";
 import { selectorOf } from "../../../src/shared/models";
@@ -59,7 +60,7 @@ const COMMAND_POST_CHOICES: { value: CommandPostChoice; label: string; hint: str
 function Choice({ name, checked, label, onCheck, children }: { name: string; checked: boolean; label: string; onCheck: () => void; children: ReactNode }) {
 	return (
 		<div className="space-y-2">
-			<label className="flex items-center gap-2 text-sm">
+			<label className="flex items-center gap-2 text-sm pointer-coarse:min-h-11">
 				<input type="radio" name={name} checked={checked} onChange={onCheck} className="size-4 accent-current" />
 				{label}
 			</label>
@@ -220,7 +221,15 @@ export function RoutineEditor({ initial, workspaces, isNew, connected, saving, o
 	const result = specOf({ ...draft, launch });
 
 	return (
-		<PageFrame title={isNew ? "New routine" : `Edit ${initial.name}`} meta="Starts a session in its Workspace on a schedule or a trigger while the dashboard runs">
+		<PageFrame
+			title={isNew ? "New routine" : `Edit ${initial.name}`}
+			leading={
+				<Button variant="ghost" size="icon-compact" aria-label="Back" className="hidden shrink-0 handheld:inline-flex" onClick={onCancel}>
+					<IconChevronLeftSmall />
+				</Button>
+			}
+			meta="Starts a session in its Workspace on a schedule or a trigger while the dashboard runs"
+		>
 			<form
 				className="mx-auto w-full max-w-2xl space-y-6 px-6 py-6"
 				onSubmit={event => {
@@ -324,7 +333,7 @@ export function RoutineEditor({ initial, workspaces, isNew, connected, saving, o
 							<fieldset className="space-y-1.5 text-sm">
 								<legend className="mb-1">Start a session on the report</legend>
 								{COMMAND_POST_CHOICES.map(({ value, label, hint }) => (
-									<label key={value} className="flex items-start gap-2">
+									<label key={value} className="flex items-start gap-2 pointer-coarse:py-1">
 										<input type="radio" name={`${draft.id}-post`} checked={draft.post === value} onChange={() => set("post", value)} className="mt-0.5 size-4 shrink-0 accent-current" />
 										<span className="space-y-0.5">
 											<span className="block">{label}</span>

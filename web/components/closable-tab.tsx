@@ -31,7 +31,7 @@ export function ClosableTab({ name, active, onClose, closeControl, activePadding
 	return (
 		<div
 			{...frame}
-			className={cn("group/reveal relative flex h-7 items-center rounded-lg text-[13px]", !active && "text-muted-foreground hover:bg-hover hover:text-foreground", className)}
+			className={cn("group/reveal relative flex h-7 pointer-coarse:h-9 items-center rounded-lg text-[13px]", !active && "text-muted-foreground hover:bg-hover hover:text-foreground", className)}
 			onMouseDown={event => {
 				// A middle press would start the browser's autoscroll before the click that closes the tab.
 				if (event.button === 1) event.preventDefault();
@@ -44,7 +44,7 @@ export function ClosableTab({ name, active, onClose, closeControl, activePadding
 		>
 			{children(
 				cn(
-					"flex h-full min-w-0 items-center gap-1.5 rounded-lg pl-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+					"touch-target relative flex h-full min-w-0 items-center gap-1.5 rounded-lg pl-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
 					onClose === null ? "pr-2.5" : active ? activePadding : cn("pr-2.5", LABEL_FADE),
 				),
 			)}

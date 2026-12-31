@@ -84,7 +84,7 @@ export const SegmentedTab = forwardRef<HTMLButtonElement, TabProps>(
 		<TabsPrimitive.TabsTab
 			ref={ref}
 			className={cn(
-				"relative inline-flex h-6 min-w-0 shrink-0 cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-md border border-transparent px-2.5 text-xs font-medium text-muted-foreground shadow-none transition-colors hover:text-foreground aria-selected:text-foreground focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring data-disabled:pointer-events-none data-disabled:opacity-60",
+				"touch-target relative inline-flex h-6 pointer-coarse:h-9 min-w-0 shrink-0 cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-md border border-transparent px-2.5 text-xs font-medium text-muted-foreground shadow-none transition-colors hover:text-foreground aria-selected:text-foreground focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring data-disabled:pointer-events-none data-disabled:opacity-60",
 				className,
 			)}
 			{...props}
