@@ -12,6 +12,7 @@ coexists:
   - 2026-12-01-chain-dependent-calls-in-eval-through-a-prompt-rule-not-code-mode
   - 2026-12-07-ship-starts-itself-plans-through-a-grill-and-an-arena-and-runs-both-reviews-at-once
   - 2026-12-07-subagents-drop-the-main-sessions-tools-when-they-start
+  - 2026-12-24-check-the-base-of-an-open-request-first
   - 2026-12-24-questions-leave-the-choice-to-the-user
 ---
 
