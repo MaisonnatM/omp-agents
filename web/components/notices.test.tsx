@@ -25,7 +25,7 @@ test("a toast names the source of its notice beside that source's logo", () => {
 	expect(credits).toContain(">Anthropic</span>");
 	expect(credits).toContain("#D97757");
 
-	const omp = sourceOf({ ...base, kind: "omp", current: "1.0.0", latest: "1.1.0", status: { state: "available" } });
+	const omp = sourceOf({ ...base, kind: "omp", current: "1.0.0", latest: "1.1.0", losses: [], status: { state: "available" } });
 	expect(omp).toContain(">omp</span>");
 });
 

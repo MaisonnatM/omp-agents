@@ -8,7 +8,7 @@ const base = { seen: false, read: false };
 const slack = (id: string, text: string, overrides: Partial<Notice> = {}): Notice =>
 	({ ...base, id, at: NOW, kind: "slack", from: "Ana", avatarUrl: null, text, permalink: "https://slack.test", type: "dm", count: 1, ...overrides }) as Notice;
 const omp = (id: string, overrides: Partial<Notice> = {}): Notice =>
-	({ ...base, id, at: NOW, kind: "omp", current: "1.0.0", latest: "1.1.0", status: { state: "available" }, ...overrides }) as Notice;
+	({ ...base, id, at: NOW, kind: "omp", current: "1.0.0", latest: "1.1.0", losses: [], status: { state: "available" }, ...overrides }) as Notice;
 
 const listed = (notices: Notice[]) => notices.map(notice => listNotice(notice, NOW));
 const kept = (notices: Notice[], filter = NO_FILTER, query = "") =>

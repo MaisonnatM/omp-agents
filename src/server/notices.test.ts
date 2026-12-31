@@ -104,6 +104,7 @@ function sources(state: State): NoticeSources {
 			return state.latest;
 		},
 		installedOmp: () => state.installed,
+		lossesOfUpdate: () => [],
 		updateOmp: async latest => {
 			state.installed = latest;
 			return latest;

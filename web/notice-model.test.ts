@@ -17,11 +17,17 @@ test("a provider out of credit names its footer row, so the API key reads as API
 });
 
 test("an update's action, failure, and toast follow its status", () => {
-	const update = (status: Extract<Notice, { kind: "omp" }>["status"], seen = false): Notice => ({ id: "u", ...flags, seen, kind: "omp", current: "1", latest: "2", status });
+	const update = (status: Extract<Notice, { kind: "omp" }>["status"], seen = false): Notice => ({ id: "u", ...flags, seen, kind: "omp", current: "1", latest: "2", losses: [], status });
 	expect(presentNotice(update({ state: "available" }, true), NOW)).toMatchObject({ source: "updates", headline: "omp 2 is out", link: null, action: { kind: "update", updating: false, ready: true }, toast: { kind: "update", dismissedElsewhere: true } });
 	expect(presentNotice(update({ state: "updating" }), NOW)).toMatchObject({ busy: true, action: { updating: true, ready: false } });
 	expect(presentNotice(update({ state: "failed", error: "boom" }), NOW)).toMatchObject({ failed: true, preview: "boom", action: { ready: true } });
 	expect(presentNotice(update({ state: "updated", note: "done" }), NOW).action).toEqual({ kind: "none" });
+});
+
+test("an omp update says what you lose while our own fixes are not ready for it", () => {
+	const update = (losses: string[]): Notice => ({ id: "u", ...flags, kind: "omp", current: "1", latest: "2", losses, status: { state: "available" } });
+	expect(presentNotice(update([]), NOW).preview).toBe("You run omp 1.");
+	expect(presentNotice(update(["the paid fallback model", "new logins"]), NOW).preview).toBe("Our own fixes are not ready for it. If you update now, you lose the paid fallback model and new logins until they are.");
 });
 
 test("new omp-agents commits name their count and branch, and their Update pulls and restarts", () => {

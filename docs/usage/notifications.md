@@ -52,6 +52,7 @@
   A pull request's, Slack message's, or provider's toast closes after a few seconds; an update's, stopped sessions', or routines' stays until you dismiss it.
 - **Update**, on the toast or in the bell, runs the update; the notice shows its progress, then what changed or why it failed, and a failed update can run again.
   - For omp, it runs `omp update`, which installs the newest release.
+    While omp-agents' own fixes are not ready for that release, the notice says so and names what you lose if you update now, such as the paid fallback model.
     Sessions you start or resume from then on run it; restart omp-agents too, since the running server keeps the omp modules it loaded at startup.
     An install that `omp update` leaves older than the notice's release, such as one that Nix manages, reports as failed with omp's last line of output.
   - For a model, it puts the new model in place of the old one in every role and fallback chain of `~/.omp/agent/config.yml` that names it, and keeps each role's thinking level, as **Settings › Models** would save it.

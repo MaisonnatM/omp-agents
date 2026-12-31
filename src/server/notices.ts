@@ -21,6 +21,8 @@ export interface NoticeSources {
 	latestOmp(): Promise<string | null>;
 	/** The version of the omp installed on disk. */
 	installedOmp(): string;
+	/** What an update of omp from `current` to `latest` stops until omp-agents' own fixes are ready for `latest`. */
+	lossesOfUpdate(current: string, latest: string): string[];
 	/** Runs `omp update`; answers with the version it installed, at least `latest`. */
 	updateOmp(latest: string): Promise<string>;
 	modelUpdates(): Promise<ModelUpdate[]>;
@@ -463,7 +465,7 @@ export class Notices {
 	async #ompNotices(): Promise<Unscoped[]> {
 		const latest = await this.#sources.latestOmp();
 		const current = this.#sources.installedOmp();
-		return latest !== null && Bun.semver.order(latest, current) > 0 ? [{ id: `omp:${latest}`, at: this.#sources.now(), kind: "omp", current, latest }] : [];
+		return latest !== null && Bun.semver.order(latest, current) > 0 ? [{ id: `omp:${latest}`, at: this.#sources.now(), kind: "omp", current, latest, losses: this.#sources.lossesOfUpdate(current, latest) }] : [];
 	}
 
 	async #modelNotices(kind: "model" | "agent-model", updates: Promise<ModelUpdate[]>): Promise<Unscoped[]> {

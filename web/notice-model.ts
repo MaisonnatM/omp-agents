@@ -318,11 +318,20 @@ function syncWords(problem: SyncProblem): { headline: string; preview: string } 
 	}
 }
 
+const LOSSES = new Intl.ListFormat("en", { type: "conjunction" });
+
 /** How an update notice words itself, before and while its update runs. */
 function updateWords(notice: UpdateSubject): { headline: string; available: string; updating: string } {
 	switch (notice.kind) {
 		case "omp":
-			return { headline: `omp ${notice.latest} is out`, available: `You run omp ${notice.current}.`, updating: "Updating omp…" };
+			return {
+				headline: `omp ${notice.latest} is out`,
+				available:
+					notice.losses.length === 0
+						? `You run omp ${notice.current}.`
+						: `Our own fixes are not ready for it. If you update now, you lose ${LOSSES.format(notice.losses)} until they are.`,
+				updating: "Updating omp…",
+			};
 		case "model":
 			return { headline: `${notice.to.name} is out`, available: `${usesClause(notice.uses)} ${notice.from.name}.`, updating: `Switching to ${notice.to.name}…` };
 		case "dashboard":
