@@ -11,14 +11,14 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 interface Result {
-	content: { type: string; data?: string }[];
+	content: { type: string; data?: string; text?: string }[];
 	isError?: boolean;
 }
 
 /** A failed read of `path` in a session whose background jobs are `jobs`, after `start` ran the calls it names. */
-function failedRead(path: string, { jobs = [], start = [], parent }: { jobs?: string[]; start?: [string, string][]; parent?: string }) {
+function failedRead(path: string, { jobs = [], start = [], parent, limitMs }: { jobs?: string[]; start?: [string, string][]; parent?: string; limitMs?: number }) {
 	const handlers: Record<string, (event: object, ctx: object) => unknown> = {};
-	imageWait({ on: (name: string, handler: (typeof handlers)[string]) => { handlers[name] = handler; } });
+	imageWait({ on: (name: string, handler: (typeof handlers)[string]) => { handlers[name] = handler; } }, limitMs);
 	const ctx = { cwd: dir, getAsyncJobSnapshot: () => ({ running: jobs.map(type => ({ type })) }) };
 	for (const [toolCallId, toolName] of start) handlers.tool_execution_start!({ toolCallId, toolName }, ctx);
 	const result = handlers.tool_result!({ toolName: "read", toolCallId: "r", parentToolCallId: parent, input: { path }, isError: true, content: [] }, ctx) as Promise<Result | undefined>;
@@ -43,6 +43,12 @@ test("an image a command of the same response writes opens, and the wait stops w
 	const never = failedRead("never.png", { start: [["b", "bash"]] });
 	setTimeout(() => never.end("b"), 300);
 	expect(await never.result).toBeUndefined();
+});
+
+test("an image whose command still runs at the limit says to wait for that command", async () => {
+	const read = await failedRead("slow.png", { jobs: ["bash"], limitMs: 300 }).result;
+	expect(read?.isError).not.toBe(false);
+	expect(read?.content[0]?.text).toContain("call `wait` until it ends");
 });
 
 test("a read of an image that was there before it started keeps its own error", async () => {

@@ -18,7 +18,7 @@ const MAX_BYTES = 3_500_000;
 
 const sizeOf = (file: string): number => statSync(file, { throwIfNoEntry: false })?.size ?? 0;
 
-export default function imageWait(pi: ExtensionAPI) {
+export default function imageWait(pi: ExtensionAPI, limitMs = LIMIT_MS) {
 	/** The calls running now that may make a file. */
 	const calls = new Set<string>();
 	/** When each read running now started. */
@@ -45,7 +45,7 @@ export default function imageWait(pi: ExtensionAPI) {
 		// The eval cell that made this read waits for it, so it cannot make the file meanwhile.
 		const running = () => [...calls].some(id => id !== event.parentToolCallId) || (ctx.getAsyncJobSnapshot()?.running ?? []).some(job => job.type !== "task");
 		if (!existsSync(file) && !running()) return;
-		const until = Date.now() + LIMIT_MS;
+		const until = Date.now() + limitMs;
 		let size = sizeOf(file);
 		for (;;) {
 			// Read before the pause, so a command that ends during it still gets one last look.
@@ -55,8 +55,11 @@ export default function imageWait(pi: ExtensionAPI) {
 			size = sizeOf(file);
 			// Two equal sizes in a row mean the file is written in full.
 			if (size > 0 && size === before) break;
-			if (!more && size === 0) return;
-			if (Date.now() >= until + POLL_MS) return;
+			if (more || (size > 0 && Date.now() < until + POLL_MS)) continue;
+			// "Not found" alone reads as a wrong path, so the agent would ask for the image again instead of waiting.
+			if (running())
+				return { content: [{ type: "text" as const, text: `${path} is not ready after ${limitMs / 1000} seconds, and a command is still running. If that command makes it, call \`wait\` until it ends, then read the image; otherwise check the path.` }] };
+			return;
 		}
 		const bytes = readFileSync(file);
 		const png = bytes.length > 24 && bytes.toString("latin1", 1, 4) === "PNG";

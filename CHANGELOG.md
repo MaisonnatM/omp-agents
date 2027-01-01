@@ -3,6 +3,11 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2027-01-01
+- Behind the scenes: an agent that opens a picture still being made is now told to wait for it, instead of being told it does not exist.
+- Behind the scenes: an agent left to work alone for hours now checks that the Mac is plugged in, and saves its work when the battery runs low.
+- Behind the scenes: the daily harness check now reads its results in small pieces, so it no longer fetches the same ones twice.
+
 ## 2026-12-31
 - When an agent gives you a command to run, a Run button now sits on it. It opens the terminal in the session's folder and starts the command.
 - The notice for a new omp version now says when our own fixes are not ready for it, and what you lose if you update before they are.
@@ -217,10 +222,3 @@ The dashboard shows the same lines in Settings › What's new.
 - Behind the scenes: agents working on omp-agents itself are now told to land their work directly instead of starting the pull request workflow.
 - Behind the scenes: why Keep rebased pushes only when a pull request needs it is now written down for whoever changes it next.
 - Behind the scenes: tested with omp 19.8.6, with the runtime patches ported to it.
-
-## 2026-12-19
-- Behind the scenes: the dashboard now waits longer for omp to report its version on a busy computer, so the harness check no longer stops early.
-- Fixed: pressing Escape no longer throws away a question or an approval a session is waiting on. An Escape meant for a window you just closed, such as New session, could land on the question and dismiss it. Use the Dismiss button to drop one on purpose.
-- Behind the scenes: the ship guide now tells agents how to write the line that runs their checks so a pass counts, and to run the checks again after their last edit, which saves the retry each refused check cost.
-## 2026-12-21
-- Fixed: Update dashboard in the omp agents app on Windows starts the new version again instead of undoing the update. A revert on 2026-12-15 had dropped this fix.
