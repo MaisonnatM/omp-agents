@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { liveDraftKey, useComposerDraft, useComposerFiles } from "../composer-drafts";
 import { clearPinned, restorePinned, usePinnedComments, withPinned } from "../pinned-comments";
 import { folderName } from "../labels";
+import { type LinkSession, LinkSessionContext, serverAdvice } from "../local-pages";
 import { useChangedFiles, useComposerData, useNextFurther, useNextSuggestions, useNextUnverified } from "../pane-store";
 import { presentNotice } from "../notice-model";
 import type { ModelList } from "../reads";
@@ -155,6 +156,9 @@ function LiveConversation({
 	const here = splitRemoteId(instanceId) === null;
 	const { request } = useDashboardActions();
 	const { connected } = useDashboardStatus();
+	const advice = serverAdvice(host, lastHost);
+	// The session itself starts a server again, also from a subagent's conversation, which may take no message.
+	const linkSession = useMemo((): LinkSession => (advice === null ? { view: { kind: "live", instanceId, agentId: null }, request } : { advice }), [advice, instanceId, request]);
 	const scheduleSend = useScheduleSend();
 	const editPrompt = useCallback((entryId: string, text: string) => request({ t: "edit-prompt", instanceId, entryId, text }), [instanceId, request]);
 	const completion = useCompletion({
@@ -355,7 +359,9 @@ function LiveConversation({
 			{trajectory ? (
 				<Trajectory view={view} />
 			) : (
-				<Transcript view={view} working={working} fork={fork} onFork={branches ? onFork : undefined} onEdit={switchable ? editPrompt : undefined} empty={empty} threads={branches ? threads : undefined} suggestionSlot={setSuggestionSlot} />
+				<LinkSessionContext.Provider value={linkSession}>
+					<Transcript view={view} working={working} fork={fork} onFork={branches ? onFork : undefined} onEdit={switchable ? editPrompt : undefined} empty={empty} threads={branches ? threads : undefined} suggestionSlot={setSuggestionSlot} />
+				</LinkSessionContext.Provider>
 			)}
 			{suggestionSlot && createPortal(suggestions.list, suggestionSlot)}
 			<div className="conversation-lane relative px-3 pb-3">

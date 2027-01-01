@@ -261,9 +261,9 @@ export async function writeStartPlayground(sessionId: string, url: string): Prom
 	await putJson("/api/session-playground/start", { sessionId, url } satisfies PlaygroundStart);
 }
 
-/** Starts live session `instanceId`'s dev server as a service it owns, and reads what every live session runs again once it started. */
-export async function writeStartServer(instanceId: string): Promise<DevServerStart> {
-	const answer = await putJson<DevServerStart>("/api/session-processes/start-server", { instanceId } satisfies DevServerRequest);
+/** Starts a live session's dev server, on the request's port when it names one, as a service it owns, and reads what every live session runs again once it started. */
+export async function writeStartServer(request: DevServerRequest): Promise<DevServerStart> {
+	const answer = await putJson<DevServerStart>("/api/session-processes/start-server", request);
 	if ("started" in answer) void sessionProcessesStore.refresh();
 	return answer;
 }

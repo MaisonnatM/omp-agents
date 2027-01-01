@@ -166,10 +166,10 @@ export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, bu
 				return { ...view, waiting: view.holds === null ? [] : parts.waiting(), heavy: readHeavyQueue(heavyDir()) };
 			},
 			history: hours => resourceHistory.read(hours),
-			startServer: async instanceId => {
+			startServer: async ({ instanceId, port }) => {
 				const session = sessions.get(instanceId);
 				if (!session) throw new Error("That session no longer runs.");
-				return startDevServer(session.sessionId, files.factsOf(session.sessionId).worktree ?? session.cwd, startOwnedService);
+				return startDevServer(session.sessionId, files.factsOf(session.sessionId).worktree ?? session.cwd, startOwnedService, port);
 			},
 			playground: (sessionId, listed) => playgrounds.read(sessionId, listed),
 			startPlayground: ({ sessionId, url }) => playgrounds.start(sessionId, url),
