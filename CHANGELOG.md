@@ -4,6 +4,9 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2027-01-01
+- After an internet outage, your sessions pick their work back up within about a minute of the connection coming back, instead of waiting up to an hour.
+- Behind the scenes: agents can change their own throwaway files in one more common way without being stopped.
+- Behind the scenes: writing a document that only mentions a screen no longer cancels the screenshot already taken of it.
 - Behind the scenes: an agent that opens a picture still being made is now told to wait for it, instead of being told it does not exist.
 - Behind the scenes: an agent left to work alone for hours now checks that the Mac is plugged in, and saves its work when the battery runs low.
 - Behind the scenes: the daily harness check now reads its results in small pieces, so it no longer fetches the same ones twice.
