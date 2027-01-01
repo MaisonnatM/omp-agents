@@ -20,6 +20,7 @@ description: Run servers, builds, tests, and long jobs on this Mac. Use before s
 - Locally run only the tests your change affects (`vitest --changed origin/main` or the named files); full suites run in CI.
 - Never raise vitest's `--testTimeout` or `--hookTimeout`: a broken test then holds CPU for the whole timeout. Rerun a test that timed out under load alone.
 - On battery or with the lid closed, the Mac sleeps despite `caffeinate`. Run anything over 10 minutes under `caffeinate -is`, start each of its tasks only once `pmset -g batt` shows `AC Power`, and make it resumable: a rerun skips the tasks already recorded.
+- When the user leaves you to work alone for hours, run `pmset -g batt` first and before each long build. On battery, tell him at once to plug the Mac in. Under 30%, commit what works, start no new build or subagent, and say so in the reply: an empty battery stops every session until someone plugs the Mac in.
 
 ## Shell scripts
 
