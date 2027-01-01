@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2027-01-01
 - After an internet outage, your sessions pick their work back up within about a minute of the connection coming back, instead of waiting up to an hour.
+- You can start a stopped local page again from a conversation: clicking a link to a page on your computer that no longer answers says so and offers to start its server.
 - Behind the scenes: agents can change their own throwaway files in one more common way without being stopped.
 - Behind the scenes: writing a document that only mentions a screen no longer cancels the screenshot already taken of it.
 - Behind the scenes: an agent that opens a picture still being made is now told to wait for it, instead of being told it does not exist.
@@ -203,25 +204,3 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-20
 - Fixed: on Windows, landing a branch could stop at once with "trial merge failed with exit 66" and no other message, even though the branch merged cleanly; the check that tries the merge now starts git the same way as the land's other steps.
-## 2026-12-21
-- You can now click a project under a paired computer in the sidebar to open it here, with its goal, plan, decisions, activity, and running sessions; the flag before its name folds its sessions.
-- While that computer is online, you can tick, add, edit, and remove the steps of its plan from here; the rest of the project is still changed on that computer.
-- Fixed: when Zen has several profiles, the Memory page now reads the bookmarks and the x.com sign-in of the one you used last, not of an old one.
-- A routine whose session does not start in time now tries once more, instead of dropping that run.
-- A project's Pilot no longer hears about a step session that just finished; it is told only when that session still runs 10 minutes after its last step was done.
-- Behind the scenes: when a landing's tests run out of time on a busy computer, the message now says so, instead of telling the agent to fix its branch.
-- Behind the scenes: ship keeps counting a passing check after a push when its line first puts a tool's folder on PATH, and counts one followed by a multi-line commit message or by commands grouped in parentheses.
-- Behind the scenes: agents are now told up front to change a file with their edit tool, even a throwaway one, instead of a command the safety check refuses, which had cost 141 refused commands in three days.
-- When GitHub refuses to turn on auto-merge because a pull request can already merge, its merge now shows Can merge now, names the checks that failed but are not required, and offers Merge now with the same method.
-- Behind the scenes: ship now counts checks run with `set -o pipefail`, piped into `tail`, or in two folders of one repository, and no longer voids them when a later command only reads, such as `gh pr checks`, `git status`, or a command sending its output to /dev/null.
-- Each paired machine's folder in the sidebar now lists that machine's projects, with how much of each plan is done and its sessions under it; an online machine shows even when no session runs there.
-- Settings › Machines opens another computer's sessions even when it runs a slightly different version of the dashboard; it asks for an update only when the two versions exchange messages in different formats.
-- New in Settings: SSH access shows whether this computer's SSH server is on, turns it on with one button, and lists the keys allowed to sign in, with Add key and Remove.
-- SSH access shows the ssh command to sign in to this computer, ready to copy.
-- Behind the scenes: a test comment that still named omp 19.7.1 now names 19.8.6, the version omp-agents runs on.
-- Settings › Machines now has Allow SSH on each online machine: it lets this computer sign in there over SSH and shows the command to copy.
-- On a Windows machine, Allow SSH opens a permission prompt on that machine, and the dashboard tells you to accept it there.
-- Behind the scenes: the type check now installs the desktop app's packages when a fresh copy of the code lacks them, so it no longer fails there.
-- Behind the scenes: agents working on omp-agents itself are now told to land their work directly instead of starting the pull request workflow.
-- Behind the scenes: why Keep rebased pushes only when a pull request needs it is now written down for whoever changes it next.
-- Behind the scenes: tested with omp 19.8.6, with the runtime patches ported to it.
