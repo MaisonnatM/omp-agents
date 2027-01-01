@@ -342,7 +342,7 @@ describe("DashboardSession turns", () => {
 		client.fire({ type: "agent_end", messages: [{ role: "assistant", content: [], stopReason: "error", provider: "openai-codex", errorMessage: "Couldn't reach chatgpt.com (getaddrinfo ENOTFOUND). Check the URL, your network, or proxy." }] });
 		expect(updates.filter(update => update.kind === "turn-ended")).toEqual([
 			{ kind: "turn-ended", reply: null, failure: { kind: "usage-limit", provider: "opencode-go", retryAfterMs: 200_813_000 } },
-			{ kind: "turn-ended", reply: null, failure: { kind: "transient", provider: "openai-codex" } },
+			{ kind: "turn-ended", reply: null, failure: { kind: "transient", provider: "openai-codex", unreachable: "chatgpt.com" } },
 		]);
 	});
 
