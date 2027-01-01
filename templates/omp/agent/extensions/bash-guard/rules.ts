@@ -583,13 +583,13 @@ const MOVES = /^(?:cd|pushd|popd)$/;
 /** What may run a later command conditionally, in a subshell, or as text: a group, a compound command, a heredoc, a comment, or an escape. */
 const NESTS = /[(){}`#\\]|<<|\b(?:if|then|else|elif|while|until|do|for|case|select|function)\b/;
 
-/** Whether the last move of `before` is a `cd` that surely works: between `;` or line breaks, nothing nesting up to it, into a scratch directory written in full that exists, no script sourced after. */
+/** Whether the last move of `before` is a `cd` that surely works: between `;` or line breaks, nothing nesting up to it, into a scratch directory written in full that exists, on a line with no `..`, and no script sourced, trap or alias before the command. */
 function movedToScratch(line: string, before: Parsed[]): boolean {
 	const at = before.findLastIndex(({ words }) => words.some(word => MOVES.test(word)));
 	const { words: [name, dir = "", ...more], end } = before[at]!;
 	const alone = (at === 0 ? /^\s*cd\s/ : /^[ \t]*[;\n]\s*cd\s/).test(line.slice(before[at - 1]?.end ?? 0)) && /^[ \t]*[;\n]/.test(line.slice(end));
 	if (name !== "cd" || more.length > 0 || !alone || !/^\/[\w@%+=:,./-]+$/.test(dir) || NESTS.test(line.slice(0, end))) return false;
-	if (before.slice(at + 1).some(({ words }) => words.some(word => /^(?:eval|source|\.)$/.test(word)))) return false;
+	if (line.includes("..") || before.some(({ words }) => words.some(word => /^(?:eval|source|\.|trap|alias)$/.test(word)))) return false;
 	const path = posix.normalize(dir);
 	return inScratch(path) && inScratch(landing(path)) && statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 }
