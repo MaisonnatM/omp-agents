@@ -74,7 +74,11 @@ export interface TerminalHandle {
 	kill: () => void;
 }
 
-/** One tab's xterm, joined to its shell by a `/ws/terminal` socket for as long as the tab stays mounted. */
+/**
+ * One tab's xterm, joined to its shell by a `/ws/terminal` socket for as long as the tab stays mounted. It reads the
+ * shell's output from the start but draws only once the tab first shows: xterm measures each letter it draws and keeps
+ * no width of 0, which is what a hidden box gives, so drawing there measures every letter again and freezes the page.
+ */
 export function TerminalView({ target, active, onOpened, onClosed, onStatus, ref }: TerminalViewProps) {
 	const box = useRef<HTMLDivElement>(null);
 	const xterm = useRef<{ terminal: Terminal; fit: FitAddon; send: (msg: TerminalClientMsg) => void } | null>(null);
@@ -86,7 +90,7 @@ export function TerminalView({ target, active, onOpened, onClosed, onStatus, ref
 		const terminal = new Terminal({ fontFamily: getComputedStyle(element).fontFamily, fontSize: 12, cursorBlink: true, scrollback: 10_000, theme: themeOf(element) });
 		const fit = new FitAddon();
 		terminal.loadAddon(fit);
-		terminal.open(element);
+		if (active) terminal.open(element);
 		// On macOS the page takes every ⌘ chord, which a shell never reads, so ⌘K and ⌘B still work from the terminal; elsewhere Ctrl chords are the shell's.
 		terminal.attachCustomKeyEventHandler(event => !(IS_MAC && event.metaKey));
 		if (element.clientWidth > 0) fit.fit();
@@ -146,8 +150,10 @@ export function TerminalView({ target, active, onOpened, onClosed, onStatus, ref
 
 	useEffect(() => {
 		if (!active || !xterm.current) return;
-		xterm.current.fit.fit();
-		xterm.current.terminal.focus();
+		const { terminal, fit } = xterm.current;
+		if (!terminal.element) terminal.open(box.current!);
+		fit.fit();
+		terminal.focus();
 	}, [active]);
 
 	return <div ref={box} className="min-h-0 flex-1 bg-background px-2 pt-1 font-mono text-foreground" hidden={!active} />;
