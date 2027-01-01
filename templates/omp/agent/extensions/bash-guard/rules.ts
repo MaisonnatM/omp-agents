@@ -591,7 +591,7 @@ function movedToScratch(line: string, before: Parsed[]): boolean {
 	if (name !== "cd" || more.length > 0 || !alone || !/^\/[\w@%+=:,./-]+$/.test(dir) || NESTS.test(line.slice(0, end))) return false;
 	if (line.includes("..") || before.some(({ words }) => words.some(word => /^(?:eval|source|\.|trap|alias)$/.test(word)))) return false;
 	const path = posix.normalize(dir);
-	return inScratch(path) && inScratch(landing(path)) && statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+	return inScratch(path) && inScratch(landing(path)) && existsSync(`${path}/.`); // `/.` exists only for a directory this user may enter.
 }
 
 /** Whether the command after `before`, the first commands of `line`, surely runs where `located` says: a `cd` that failed, sat in a subshell, or ran only on another's failure would leave it elsewhere, so past a `cd` only an `&&` chain counts, or a `cd` that `movedToScratch` accepts. */

@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -16,6 +16,18 @@ afterAll(() => {
 const blocked = (line: string, cwd: string | null = "/tmp") => checkBash(line, cwd) !== undefined;
 /** `path` as a bash line names it: Git Bash reads an unquoted `\` as an escape. */
 const slashed = (path: string) => path.replaceAll("\\", "/");
+
+test.skipIf(process.platform === "win32")("lets a script edit follow `cd <scratch>;` only into a folder it can enter", () => {
+	const dir = mkdtempSync("/tmp/guard-enter-");
+	dirs.push(dir);
+	writeFileSync(join(dir, "file"), "");
+	const edit = (folder: string) => blocked(`cd ${folder}; sed -i '' 's/a/b/' package.json`, resolve(import.meta.dir, "../.."));
+	expect(edit(dir)).toBe(false);
+	expect(edit(`${dir}/file`)).toBe(true);
+	chmodSync(dir, 0o444);
+	expect(edit(dir)).toBe(true);
+	chmodSync(dir, 0o755);
+});
 
 describe("secret files", () => {
 	test("blocks printing a .env file or the dashboard token", () => {
