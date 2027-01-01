@@ -1,6 +1,7 @@
 /** The React contexts that hand the dashboard's stable actions and changing status to the sidebar, panes, and pages. */
 import { createContext, useContext } from "react";
 import type { NewerHeadMerge, QueuedMerge } from "../../src/shared/merge-queue";
+import type { Notice } from "../../src/shared/notices";
 import type { Project } from "../../src/shared/projects";
 import type { ShownThread } from "../threads";
 import type { ReviewDraft } from "../../src/shared/review-drafts";
@@ -99,6 +100,9 @@ export function useMentionLists(): MentionLists {
 
 /** The open projects, oldest first, which a session row's menu offers to move the session to; none while Projects is off or the list has not arrived. */
 export const OpenProjectsContext = createContext<readonly Project[]>([]);
+
+/** The notice that this computer runs on its battery while a session works, which each of its running sessions shows above its transcript; `null` while there is none. */
+export const BatteryNoticeContext = createContext<Notice | null>(null);
 
 /** The selected Workspace's session lists, as the sidebar lists them; `null` outside the App. */
 export const SessionListsContext = createContext<SessionLists | null>(null);

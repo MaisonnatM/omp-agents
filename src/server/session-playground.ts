@@ -3,6 +3,7 @@ import type { startOwnedService } from "../omp/daemons";
 import { isObject, parseJson, str } from "../json";
 import { FoldedFile, type LineFold, withoutBulkyDetails } from "../line-reader";
 import { textOf, type ToolCall, toolCallsOf, toolResultOf } from "../session-entries";
+import { portOf } from "../shared/desktop-bridge";
 import type { SessionPlayground } from "../shared/processes";
 
 const PLAYGROUND = /playground/i;
@@ -37,11 +38,6 @@ interface ServerCall {
 	/** Its command or its service name says playground, so its root is one when nothing names another address. */
 	playground: boolean;
 }
-
-const portOf = (url: string): number => {
-	const { port, protocol } = new URL(url);
-	return port === "" ? (protocol === "https:" ? 443 : 80) : Number(port);
-};
 
 /** The servers a session's own bash calls ran, by port, and the playground addresses its commands and replies name. */
 class PlaygroundFold implements LineFold {
@@ -118,15 +114,33 @@ class PlaygroundFold implements LineFold {
 	}
 }
 
-/** Whether a server on this computer accepts connections on `port`, on IPv4 or IPv6, as `localhost` names either. */
-export async function portAnswers(port: number): Promise<boolean> {
+/** The addresses `localhost` names. */
+const LOCALHOST = ["127.0.0.1", "::1"] as const;
+
+/** How long a connection to this computer may take: one is accepted or refused at once, unless the server hangs. */
+const CONNECT_TIMEOUT_MS = 300;
+
+/** Whether a server on this computer accepts connections on `port`, at one of `hosts`: IPv4 or IPv6, as `localhost` names either. */
+export async function portAnswers(port: number, hosts: readonly string[] = LOCALHOST): Promise<boolean> {
 	const connect = async (hostname: string): Promise<void> => {
 		(await Bun.connect({ hostname, port, socket: { data() {} } })).end();
 	};
-	return Promise.any([connect("127.0.0.1"), connect("::1")]).then(
-		() => true,
-		() => false,
-	);
+	return Promise.race([
+		Promise.any(hosts.map(connect)).then(
+			() => true,
+			() => false,
+		),
+		Bun.sleep(CONNECT_TIMEOUT_MS).then(() => false),
+	]);
+}
+
+/**
+ * Whether a server answers at `url`, an address on this computer. It only connects and requests nothing: a page slow to
+ * build still counts as answering, and a link that works once is not used up before the browser opens it.
+ */
+export function pageAnswers(url: string): Promise<boolean> {
+	const { hostname } = new URL(url);
+	return portAnswers(portOf(url), hostname === "localhost" ? LOCALHOST : [hostname.replace(/^\[|\]$/g, "")]);
 }
 
 /** A start asked for a session the dashboard does not know, or for an address that session did not serve. */

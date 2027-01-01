@@ -116,8 +116,8 @@ describe("turnFailureOf", () => {
 		expect(
 			[recorded.anthropicNotFound, recorded.codexRetryBudget, recorded.codexStalled, recorded.streamTimeout, recorded.socketClosed, recorded.connectionError].map(message => endedOn(failed(message))),
 		).toEqual([
-			{ kind: "transient", provider: "anthropic" },
-			{ kind: "transient", provider: "openai-codex" },
+			{ kind: "transient", provider: "anthropic", unreachable: "api.anthropic.com" },
+			{ kind: "transient", provider: "openai-codex", unreachable: "chatgpt.com" },
 			{ kind: "transient", provider: "openai-codex" },
 			{ kind: "transient", provider: "minimax-code" },
 			{ kind: "transient", provider: "anthropic" },
@@ -132,7 +132,7 @@ describe("turnFailureOf", () => {
 	test("a live event's message, which may not carry omp's flags yet, still reads from its error's text", () => {
 		const { errorId: _, ...live } = recorded.minimaxTokenPlan;
 		const { errorId: __, ...offline } = recorded.anthropicNotFound;
-		expect([endedOn(failed(live)), endedOn(failed(offline))]).toEqual([limit("minimax-code", null), { kind: "transient", provider: "anthropic" }]);
+		expect([endedOn(failed(live)), endedOn(failed(offline))]).toEqual([limit("minimax-code", null), { kind: "transient", provider: "anthropic", unreachable: "api.anthropic.com" }]);
 	});
 
 	test("omp's retry budget prefix keeps the limit it ended on", () => {

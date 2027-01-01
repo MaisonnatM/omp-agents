@@ -20,8 +20,9 @@ import { browserCandidates, type DevServer, devServers, FIT_PANEL, fitZoom, init
 import { commandLabel } from "../labels";
 import { latestReviewPages, onReviewRequest, type ReviewPage, samePages, takeReview } from "../review-pages";
 import { itemsSelector, usePaneSelect } from "../pane-store";
-import { sessionProcessesStore, writeProcessStop, writeStartServer } from "../reads";
+import { sessionProcessesStore, writeProcessStop } from "../reads";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
+import { startServer } from "../start-server";
 import { useAction } from "../use-action";
 import { useWebview } from "../use-webview";
 import { PickModes, Picking, usePicking } from "./browser-capture";
@@ -31,10 +32,6 @@ import { BrowserStudio } from "./studio";
 import { MoreActionsMenu } from "./more-actions-menu";
 import { useDashboardActions } from "./dashboard-context";
 import { toasts } from "./toaster";
-
-/** What Start dev server sends the session when it cannot start the server itself: a long-lived server the session owns, so its port joins the Browser's candidates. */
-const START_SERVER_PROMPT =
-	"Start this project's dev server as a background job in the worktree you work in (a bash command ending in &, with timeout: 0 and a notify matching its ready line), on a free port, so the Browser can show it. If it talks to a local server of this project, such as its API, start that one from this worktree as a background job too, on its own free port, and point the dev server at it rather than at the default port, which another checkout may serve. Reply with each address.";
 
 /** The window can show a Browser: the desktop app, from the build that added it. */
 export const BROWSER_AVAILABLE = typeof window !== "undefined" && window.ompDesktop?.preview === true;
@@ -320,14 +317,13 @@ function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, o
 	const picking = usePicking(webview, liveDraftKey(view), screenName(screen), fit.zoom);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const { request } = useDashboardActions();
-	const startServer = useAction(async () => {
-		const answer = await writeStartServer(view.instanceId);
+	const start = useAction(async () => {
+		const answer = await startServer(view, request);
 		if ("started" in answer) {
 			webview.load(`http://localhost:${answer.started.port}`);
 			toasts({ title: `Started ${answer.started.command}` });
 			return;
 		}
-		request({ t: "prompt", view, text: `${START_SERVER_PROMPT}\n\nStarting it directly failed: ${answer.fallback}`, images: [], delivery: "followUp" });
 		toasts({ title: "Asked the session to start its dev server", description: answer.fallback });
 	}, "Cannot start the dev server");
 	const stopServer = useAction(async (server: DevServer) => {
@@ -397,9 +393,9 @@ function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, o
 								</Tooltip>
 							))}
 							<MenuSeparator />
-							<MenuItem {...activityControl("browser.start-server")} disabled={startServer.pending} onClick={() => startServer.run()}>
+							<MenuItem {...activityControl("browser.start-server")} disabled={start.pending} onClick={() => start.run()}>
 								<IconPlay />
-								{startServer.pending ? "Starting dev server…" : "Start dev server"}
+								{start.pending ? "Starting dev server…" : "Start dev server"}
 							</MenuItem>
 							{servers.length === 1 && (
 								<MenuItem {...activityControl("browser.stop-server")} disabled={stopServer.pending} onClick={() => stopServer.run(servers[0])}>
@@ -495,9 +491,9 @@ function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, o
 							variant="outline"
 							size="sm"
 							leadingIcon={IconPlay}
-							loading={startServer.pending}
+							loading={start.pending}
 							className="mt-1"
-							onClick={() => startServer.run()}
+							onClick={() => start.run()}
 						>
 							Start dev server
 						</Button>

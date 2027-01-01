@@ -50,6 +50,13 @@ export interface ProcessStop {
 /** The body of `PUT /api/session-processes/start-server`. */
 export interface DevServerRequest {
 	instanceId: string;
+	/** The port to start it on, such as a stopped page's; absent for a free one. */
+	port?: number;
+}
+
+/** Whether a server answers at an address on this computer, as `GET /api/local-page?url=` says. */
+export interface LocalPage {
+	answers: boolean;
 }
 
 /**

@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import type { StartOf } from "../starts";
 import type { ForkPoint } from "../transcript-view";
 import { pastLabel, pastStatus } from "../labels";
+import { endedAdvice, LinkSessionContext } from "../local-pages";
 import { movableToPast } from "../sessions";
 import { usePhoneWidth } from "../use-phone-width";
 import { useDashboardActions } from "./dashboard-context";
@@ -42,6 +43,7 @@ export function PastConversation({ sessionId, session, fork, onFork, threads, re
 	const resuming = resume?.phase === "starting" && resume.op.sessionId === sessionId;
 	const failed = resume?.phase === "failed" && resume.op.sessionId === sessionId ? resume.error : null;
 	const foreign = session !== null && session.source !== "omp";
+	const linkSession = useMemo(() => ({ advice: endedAdvice(session !== null && !foreign) }), [session === null, foreign]);
 	const { send } = useDashboardActions();
 	const phone = usePhoneWidth();
 	// On a phone the title needs the room, and Resume already says a session that ended normally is read-only.
@@ -84,7 +86,9 @@ export function PastConversation({ sessionId, session, fork, onFork, threads, re
 				{trajectory && !foreign ? (
 					<Trajectory view={view} />
 				) : (
-					<Transcript view={view} working={false} fork={foreign ? null : fork} onFork={foreign ? undefined : onFork} threads={foreign ? undefined : threads} />
+					<LinkSessionContext.Provider value={linkSession}>
+						<Transcript view={view} working={false} fork={foreign ? null : fork} onFork={foreign ? undefined : onFork} threads={foreign ? undefined : threads} />
+					</LinkSessionContext.Provider>
 				)}
 				{header && session && !foreign && <div className="hidden shrink-0 border-t border-border px-3 py-2 handheld:block">{resumeButton("default", "w-full")}</div>}
 			</div>

@@ -139,6 +139,7 @@ export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 			return plans;
 		},
 		now: Date.now,
+		answers: host => fetch(`https://${host}/`, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(5000) }).then(() => true, () => false),
 		sendDue: async (id, at) => {
 			if (ownerHeld()) await scheduledRunner.sendDue(id, at);
 		},
