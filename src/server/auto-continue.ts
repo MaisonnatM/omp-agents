@@ -26,6 +26,9 @@ export const UNKNOWN_RESET_WAIT_MS = 60 * 60_000;
  */
 const TRANSIENT_RETRY_WAITS_MS = [10_000, 2 * 60_000, 4 * 60_000, 8 * 60_000, 16 * 60_000, ...Array<number>(12).fill(60 * 60_000)];
 
+/** How often a retry still waiting after an unreachable host checks whether the host answers again. */
+const REACH_CHECK_MS = 60_000;
+
 /** Whether a session with live `status` is still on its task: a turn runs or waits on a question, or it is `held` for its usage limit's continue. */
 export const occupiedBy = (status: HostStatus, held: boolean): boolean => status === "working" || status === "needs-input" || held;
 
@@ -71,6 +74,8 @@ export interface AutoContinueDeps {
 	/** The plans as `omp usage` reports them, read after the limit; rejects when it fails. */
 	plans(): Promise<readonly PlanUsage[]>;
 	now(): number;
+	/** Whether `host` answers over HTTPS now, whatever its answer says. */
+	answers(host: string): Promise<boolean>;
 	/** Sends scheduled send `id` if it still waits for `at`, which has come, and unattended work may run here; else it leaves it to the minute tick. */
 	sendDue(id: string, at: number): Promise<void>;
 	/** The continues changed: every socket should hear the sends. */
@@ -108,7 +113,7 @@ export class AutoContinue {
 				void this.limited(sessionId, failure);
 				return;
 			case "transient":
-				this.#retry(sessionId, failure.provider);
+				this.#retry(sessionId, failure.provider, failure.unreachable);
 				return;
 			default:
 				this.#retries.delete(sessionId);
@@ -139,7 +144,7 @@ export class AutoContinue {
 	}
 
 	/** Schedules session `sessionId`'s next retry after `provider`'s transient fault, in place of the continue it waits on, unless none is left. */
-	#retry(sessionId: string, provider: string): void {
+	#retry(sessionId: string, provider: string, unreachable?: string): void {
 		const { file, now, onChange } = this.#deps;
 		const retried = this.#retries.get(sessionId) ?? 0;
 		const wait = TRANSIENT_RETRY_WAITS_MS[retried];
@@ -153,12 +158,31 @@ export class AutoContinue {
 		const at = failedAt + wait;
 		file.apply({ op: "continue", send: { id, at, reset: null, target: { kind: "continue", sessionId, provider: providerName(provider), cause: "transient" } } }, failedAt);
 		onChange();
+		if (unreachable !== undefined && wait > REACH_CHECK_MS) this.#goOnceReachable(id, at, unreachable);
 		if (retried > 0) return;
 		// A cancel or a replacement needs no clearing: the send is then gone from the file, or waits for another time.
 		setTimeout(() => {
 			if (this.#stopped) return;
 			this.#deps.sendDue(id, at).catch((err: unknown) => console.error(`omp-agents: a retry after a connection error failed to send: ${errorText(err)}`));
 		}, wait).unref();
+	}
+
+	/** Checks every {@link REACH_CHECK_MS} whether `host` answers, and then sends the retry `id` at once, for as long as it still waits for `at`. */
+	#goOnceReachable(id: string, at: number, host: string): void {
+		const { file, answers, now, sendDue, onChange } = this.#deps;
+		const waiting = () => (this.#stopped ? undefined : file.value.find(send => send.id === id && send.at === at && send.state.phase === "waiting" && send.target.kind === "continue"));
+		setTimeout(async () => {
+			if (!waiting() || now() >= at) return;
+			const reached = await answers(host);
+			const send = waiting();
+			if (send?.target.kind !== "continue") return;
+			if (!reached) return this.#goOnceReachable(id, at, host);
+			const due = now();
+			const next = randomUUID();
+			file.apply({ op: "continue", send: { id: next, at: due, reset: null, target: send.target } }, due);
+			onChange();
+			sendDue(next, due).catch((err: unknown) => console.error(`omp-agents: a retry once the connection came back failed to send: ${errorText(err)}`));
+		}, REACH_CHECK_MS).unref();
 	}
 
 	/**

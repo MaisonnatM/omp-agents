@@ -4,10 +4,12 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2027-01-01
-- When you click a link to a page on your Mac whose server has stopped, the conversation now says so and offers Start again, instead of opening a broken page.
+- The dashboard now warns you when your Mac is on battery while a session works, and once more when the battery drops under 30%, so you can plug it in before the agents stop.
+- After an internet outage, your sessions pick their work back up within about a minute of the connection coming back, instead of waiting up to an hour.
+- You can start a stopped local page again from a conversation: clicking a link to a page on your computer that no longer answers says so and offers to start its server.
 - Opening the terminal after a reload no longer freezes the page when several terminals were still running.
-- Behind the scenes: an agent can again fix its own throwaway files with a quick command, without being refused.
-- Behind the scenes: an agent that writes a document naming a screen's file no longer has to take its pictures of that screen again.
+- Behind the scenes: agents can change their own throwaway files in one more common way without being stopped.
+- Behind the scenes: writing a document that only mentions a screen no longer cancels the screenshot already taken of it.
 - Behind the scenes: an agent that opens a picture still being made is now told to wait for it, instead of being told it does not exist.
 - Behind the scenes: an agent left to work alone for hours now checks that the Mac is plugged in, and saves its work when the battery runs low.
 - Behind the scenes: the daily harness check now reads its results in small pieces, so it no longer fetches the same ones twice.

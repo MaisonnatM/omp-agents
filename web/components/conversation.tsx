@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { splitRemoteId } from "../../src/shared/machines";
 import type { ModelOption } from "../../src/shared/models";
@@ -10,10 +10,13 @@ import { Button } from "@/components/ui/button";
 import { InputMessage } from "@/components/ui/input-message";
 import { MessageScrollerProvider, useMessageScroller } from "@/components/ui/message-scroller";
 import { Tooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { liveDraftKey, useComposerDraft, useComposerFiles } from "../composer-drafts";
 import { clearPinned, restorePinned, usePinnedComments, withPinned } from "../pinned-comments";
 import { folderName } from "../labels";
+import { type LinkSession, LinkSessionContext, serverAdvice } from "../local-pages";
 import { useChangedFiles, useComposerData, useNextFurther, useNextSuggestions, useNextUnverified } from "../pane-store";
+import { presentNotice } from "../notice-model";
 import type { ModelList } from "../reads";
 import { isPrivateHost } from "../sessions";
 import { type ShortcutHandler, shortcutKeys, shortcutLabels, useShortcuts } from "../shortcuts";
@@ -30,7 +33,7 @@ import { useSuggestions } from "./composer-suggestions";
 import type { PromptEditorHandle } from "./prompt-editor";
 import { ContextRing, ContextRingMenu } from "./context-ring";
 import { ConversationHeader } from "./conversation-header";
-import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
+import { BatteryNoticeContext, useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { ATTACH_ACCEPT, AttachButton, usePromptAttachments } from "./prompt-attachments";
 import type { ModelMenuOpen } from "./model-picker";
 import { ModelSlot } from "./model-slot";
@@ -38,7 +41,7 @@ import { ScheduleButton, ScheduledMessages, scheduleBlocked, useScheduleSend } f
 import { deliveryOf, type Subject, subjectOf } from "./subject";
 import { SessionQuestion, SessionQuestionCard } from "./session-question";
 import { Trajectory } from "./trajectory";
-import { Transcript, type TranscriptThreads } from "./transcript";
+import { NOTICE_TONE, Transcript, type TranscriptThreads } from "./transcript";
 import { DirectoryPicker } from "./workspace-picker";
 
 const STEER_KEYS = shortcutKeys("steer");
@@ -75,6 +78,18 @@ interface ConversationProps {
 	header: boolean;
 	/** The composer's placeholder while the session waits on a message, in place of "Message this session…". */
 	placeholder?: string;
+}
+
+/** A strip under the header of a session running here, while this computer runs on its battery: how much is left, and what happens once it runs out. */
+function BatteryStrip() {
+	const notice = useContext(BatteryNoticeContext);
+	if (notice === null) return null;
+	const { headline, preview } = presentNotice(notice, notice.at);
+	return (
+		<p role="status" className={cn("border-b border-border px-6 py-2 text-xs tabular-nums", NOTICE_TONE.warning)}>
+			{headline}. {preview}
+		</p>
+	);
 }
 
 /** One live session or subagent: header, live transcript, composer. Keyed by view: its draft is kept per view, in this browser, while queues and scroll reset per view. */
@@ -141,6 +156,9 @@ function LiveConversation({
 	const here = splitRemoteId(instanceId) === null;
 	const { request } = useDashboardActions();
 	const { connected } = useDashboardStatus();
+	const advice = serverAdvice(host, lastHost);
+	// The session itself starts a server again, also from a subagent's conversation, which may take no message.
+	const linkSession = useMemo((): LinkSession => (advice === null ? { view: { kind: "live", instanceId, agentId: null }, request } : { advice }), [advice, instanceId, request]);
 	const scheduleSend = useScheduleSend();
 	const editPrompt = useCallback((entryId: string, text: string) => request({ t: "edit-prompt", instanceId, entryId, text }), [instanceId, request]);
 	const completion = useCompletion({
@@ -337,10 +355,13 @@ function LiveConversation({
 	const page = (
 		<div className="@container/conversation flex h-full min-h-0 flex-1 flex-col">
 			{header && <ConversationHeader view={view} subject={subject} onEnd={onEnd} actions={actions} titleAction={titleAction} />}
+			{header && here && <BatteryStrip />}
 			{trajectory ? (
 				<Trajectory view={view} />
 			) : (
-				<Transcript view={view} working={working} fork={fork} onFork={branches ? onFork : undefined} onEdit={switchable ? editPrompt : undefined} empty={empty} threads={branches ? threads : undefined} suggestionSlot={setSuggestionSlot} />
+				<LinkSessionContext.Provider value={linkSession}>
+					<Transcript view={view} working={working} fork={fork} onFork={branches ? onFork : undefined} onEdit={switchable ? editPrompt : undefined} empty={empty} threads={branches ? threads : undefined} suggestionSlot={setSuggestionSlot} />
+				</LinkSessionContext.Provider>
 			)}
 			{suggestionSlot && createPortal(suggestions.list, suggestionSlot)}
 			<div className="conversation-lane relative px-3 pb-3">

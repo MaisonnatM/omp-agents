@@ -1,8 +1,8 @@
-import { type DevServerStart, type LiveSessionProcesses, parseProcessSettings, type PlaygroundStart, type ProcessSettings, type ProcessStop, type SessionPlayground } from "../shared/processes";
+import { type DevServerRequest, type DevServerStart, type LiveSessionProcesses, type LocalPage, parseProcessSettings, type PlaygroundStart, type ProcessSettings, type ProcessStop, type SessionPlayground } from "../shared/processes";
 import { isLoopbackUrl } from "../shared/desktop-bridge";
 import type { ResourceSample, ResourcesView } from "../shared/resources";
 import { HISTORY_DAYS } from "./resource-history";
-import { PlaygroundRefused } from "./session-playground";
+import { pageAnswers, PlaygroundRefused } from "./session-playground";
 import { parseDevServerRequest, parsePlaygroundStart, parseProcessStop } from "./wire";
 import { answer, checked, fail } from "./http";
 import type { RouteKit, Routes } from "./route-kit";
@@ -17,8 +17,8 @@ export interface ProcessRoutesEnv {
 	resources(): Promise<ResourcesView>;
 	/** The Resources page's samples of the last `hours`, oldest first. */
 	history(hours: number): Promise<ResourceSample[]>;
-	/** Starts live session `instanceId`'s dev server as a service it owns, else answers why it could not; rejects when the session no longer runs. */
-	startServer(instanceId: string): Promise<DevServerStart>;
+	/** Starts live session `instanceId`'s dev server, on `port` when given, as a service it owns, else answers why it could not; rejects when the session no longer runs. */
+	startServer(request: DevServerRequest): Promise<DevServerStart>;
 	/** Session `sessionId`'s playground, at `listed` when a reply listed it for review; `null` when it has none. */
 	playground(sessionId: string, listed: string | null): Promise<SessionPlayground | null>;
 	/** Starts the server of a session's playground again; rejects with {@link PlaygroundRefused} for an unknown session or an address it did not serve. */
@@ -47,9 +47,16 @@ export function processRoutes({ get, write }: RouteKit, env: ProcessRoutesEnv): 
 		},
 		"/api/session-processes/start-server": {
 			PUT: write(
-				(body) => checked(parseDevServerRequest(body), "Expected { instanceId } naming a live session"),
-				({ instanceId }) => env.startServer(instanceId),
+				(body) => checked(parseDevServerRequest(body), "Expected { instanceId, port? } naming a live session and a port from 1 to 65535 if any"),
+				(request) => env.startServer(request),
 			),
+		},
+		"/api/local-page": {
+			GET: get(params => {
+				const url = params.get("url");
+				if (url === null || !isLoopbackUrl(url)) return fail(400, "Expected ?url= an address on this computer");
+				return answer(async (): Promise<LocalPage> => ({ answers: await pageAnswers(url) }));
+			}),
 		},
 		"/api/session-playground": {
 			GET: get(params => {

@@ -4,9 +4,10 @@ import { errorFlags, fetchRetry } from "./modules";
 
 /**
  * How a provider's error ended a turn, `provider` naming it as omp does (`anthropic`): its usage or quota limit, with the wait
- * its error named, if it named one, or a transient network or provider fault, such as a lookup that failed or a stream that stalled.
+ * its error named, if it named one, or a transient network or provider fault, such as a lookup that failed or a stream that stalled,
+ * with the host that could not be reached when omp names one.
  */
-export type TurnFailure = { kind: "usage-limit"; provider: string; retryAfterMs: number | null } | { kind: "transient"; provider: string };
+export type TurnFailure = { kind: "usage-limit"; provider: string; retryAfterMs: number | null } | { kind: "transient"; provider: string; unreachable?: string };
 
 /**
  * How the last assistant message among `messages`, an `agent_end`'s, failed; `null` when the turn ended any other way, an abort
@@ -30,5 +31,7 @@ export function turnFailureOf(messages: unknown): TurnFailure | null {
 		errorStatus: num(last.errorStatus),
 	});
 	if (errorFlags.is(id, errorFlags.Flag.UsageLimit)) return { kind: "usage-limit", provider, retryAfterMs: fetchRetry.extractRetryHint(null, errorMessage) ?? null };
-	return errorFlags.is(id, errorFlags.Flag.Transient) ? { kind: "transient", provider } : null;
+	if (!errorFlags.is(id, errorFlags.Flag.Transient)) return null;
+	const unreachable = /Couldn't reach ([\w-]+(?:\.[\w-]+)+) \(/.exec(errorMessage)?.[1];
+	return { kind: "transient", provider, ...(unreachable === undefined ? {} : { unreachable }) };
 }

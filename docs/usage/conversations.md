@@ -104,6 +104,12 @@
   Link labels are semibold (font weight 600) and underlined beside their icons, without underlining the icons.
   A link loads nothing before you click it: a favicon fetched from the link's host, or from a favicon service, would send that hostname out the moment the text rendered, and a prompt-injected agent can write a secret into a hostname.
   For the same reason, resting the pointer on it shows only its address in the link preview card, and the server reads neither its page nor its icon.
+- Clicking a link to a page on this computer, such as `http://localhost:5173`, in a conversation first checks that its server still answers, then opens it as any other link.
+  When nothing answers, a message says so, and **Start again** starts the session's dev server on that same port, as **Start dev server** does, and opens the page.
+  When the dashboard cannot tell how to start it, it asks the session to start the server it had at that address.
+  A session that has ended shows what to do instead: resume it, then click the link again.
+  The check connects only to this computer and runs only on a click.
+  A click with ⌘, Ctrl, Shift, or Option, a link in a paired machine's session, and a link on your phone open without it.
 - A path to a text file in agent text opens the file in a dialog: `.md`, `.markdown`, `.txt`, `.log`, `.csv`, `.tsv`, `.json`, `.jsonl`, `.yaml`, `.yml`, `.toml`, `.xml`, `.diff`, or `.patch`.
   An absolute or `~/` path opens from plain text, inline code, or a link, `file://` included; a relative one opens from inline code or a link, against the linked worktree the session works in, else the session's directory.
   A `:line` suffix, as in `docs/usage.md:12`, is dropped; hover the path to read the file it opens.
@@ -132,14 +138,12 @@
   A session or pull request chip opens it here in the dashboard.
 - A session's header shows its title, as in `Fix login`; a session without a title shows its workspace, the last segment of its working directory (`~/code/webapp` reads `webapp`).
 - Right after a session's title, live or past, a ⋯ menu holds **Show the trajectory** (or **Show the transcript**) and **Copy session ID**, which confirms with a toast.
+- While the Mac is on its battery and a session works, a line under the header of each session running on it says how much is left and to plug it in, as agents stop if the battery runs out.
+  It goes once the Mac is plugged in or no session works, or when you clear its [notice](notifications.md).
 - A session's header, live or past, links what it works on, each opening in your browser: its own pull request as `#123`, its Linear issue as `ENG-123` with the issue's title in the tooltip, and **Playground**. A link shows only when the session has one.
 - **Playground** opens the newest page whose name or address says playground among the pages the session's replies listed for review, else the playground the session itself serves on this computer, as soon as its server runs.
   When that server stopped, a click runs the command the session started it with again, in the same directory, and opens the page once it answers; a start that fails says why.
   When the session's conversation does not hold a command that is safe to run again, the link stays as it is and its tooltip says the server is stopped.
-- A link in a message to an address on this computer, such as `http://localhost:5173/`, opens its page when a server answers there.
-  When none does, a notice says so and offers **Start again**, which runs the command the session started that server with, as **Playground** does, then opens the page.
-  When no command is safe to run again, the notice says to ask the session instead.
-  A click with a modifier key, a link on a phone, and one in a paired computer's session open as any other link.
 - **Open pull request** in the command menu acts on the focused pane's session while the panes show, and is offered while that session is running, the dashboard can prompt it, it works on a branch other than its repository's default branch, and GitHub names no pull request from that branch.
   The default branch is the one `origin/HEAD` names, so a repository whose clone never recorded it offers no **Open pull request** until `git remote set-head origin --auto` records it, which a session there notices at its next write.
   **Open pull request** sends the session one prompt: commit the finished work, collect the diff against `origin/<default branch>`, run one `thermo-nuclear-code-quality-review` subagent on it, apply its in-scope findings that keep behavior the same and list the skipped ones with a reason, run the project's checks again, push, open the pull request with `gh pr create`, and report its link.

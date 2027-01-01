@@ -59,7 +59,7 @@ describe("continueWhen", () => {
 function harness(dir = mkdtempSync(join(tmpdir(), "omp-agents-continue-"))) {
 	dirs.push(dir);
 	const file = new ScheduledFile(join(dir, "scheduled.json"));
-	const fake = { changes: 0, plans: [] as PlanUsage[], usageError: null as string | null, gate: null as Promise<void> | null, now: NOW, holds: null as string | null, sent: [] as string[], sending: Promise.resolve() };
+	const fake = { changes: 0, plans: [] as PlanUsage[], usageError: null as string | null, gate: null as Promise<void> | null, now: NOW, holds: null as string | null, sent: [] as string[], sending: Promise.resolve(), online: false, asked: [] as string[] };
 	const runner = new ScheduledRunner({
 		file,
 		start: () => Promise.reject(new Error("A continue starts no session.")),
@@ -77,6 +77,7 @@ function harness(dir = mkdtempSync(join(tmpdir(), "omp-agents-continue-"))) {
 			return fake.plans;
 		},
 		now: () => fake.now,
+		answers: async host => (fake.asked.push(host), fake.online),
 		sendDue: (id, at) => (fake.sending = runner.sendDue(id, at)),
 		onChange: () => void fake.changes++,
 	});
@@ -94,6 +95,37 @@ const anthropic = (retryAfterMs: number | null) => limit("anthropic", retryAfter
 const continued = (sessionId: string, provider: string): ScheduledTarget => ({ kind: "continue", sessionId, provider, cause: "usage-limit" });
 
 describe("AutoContinue", () => {
+	test("a retry waiting on a host that could not be reached goes within a minute of the host answering", async () => {
+		jest.useFakeTimers();
+		try {
+			const { fake, auto, pending } = harness();
+			const minute = async () => {
+				fake.now += MINUTE;
+				jest.advanceTimersByTime(MINUTE);
+				for (let i = 0; i < 10; i++) await Promise.resolve();
+				await fake.sending;
+			};
+			const offline = { kind: "transient" as const, provider: "anthropic", unreachable: "api.anthropic.com" };
+			auto.turnEnded("s1", offline);
+			auto.turnStarted("s1");
+			for (let i = 0; i < 5; i++) {
+				auto.turnEnded("s1", offline);
+				if (i < 4) auto.turnStarted("s1");
+			}
+			expect(pending()[0]?.[1]).toBe(NOW + HOUR);
+			await minute();
+			expect(fake.asked).toEqual(["api.anthropic.com"]);
+			expect(fake.sent).toEqual([]);
+			fake.online = true;
+			await minute();
+			expect(fake.sent).toEqual(["s1: continue"]);
+			await minute();
+			expect(fake.asked).toHaveLength(2);
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+
 	test("a limit schedules one continue per session, from the usage read then, replacing the one it waited on", async () => {
 		const { fake, auto, pending } = harness();
 		fake.plans = [plan("anthropic", "Anthropic", null, [window("5h", NOW + 2 * HOUR, true)])];

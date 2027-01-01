@@ -1,7 +1,7 @@
 import { SlackMessage } from "./slack-message";
 import type { Element, ElementContent } from "hast";
 import { IconPlay } from "central-icons";
-import { type ComponentProps, Fragment, memo, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, Fragment, memo, type MouseEvent, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components, defaultUrlTransform, type ExtraProps, type Options, type UrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -14,11 +14,11 @@ import { activityControl } from "../activity";
 import { isPhonePage, mediaSrc } from "../api";
 import { highlightLines, useGrammars } from "../code-highlight";
 import { loadedOnce, useLoaded } from "../loaded-once";
-import { openLocalLink } from "../local-link";
-import { githubMediaPath, pullRequestOfUrl, type PullRequestDetail } from "../../src/shared/github";
 import { isLoopbackUrl } from "../../src/shared/desktop-bridge";
+import { githubMediaPath, pullRequestOfUrl, type PullRequestDetail } from "../../src/shared/github";
 import { hashForSession } from "../../src/shared/sessions";
 import { linkedFile, remarkFilePaths } from "../file-paths";
+import { LinkSessionContext, openLocalPage } from "../local-pages";
 import { remarkPromptChips } from "../prompt-tokens";
 import { useRead } from "../reads";
 import { parseBeforeAfter } from "../before-after";
@@ -107,7 +107,18 @@ const mediaFigure: Components["figure"] = ({ node }) => {
 	return Array.isArray(paths) ? <MediaStrip paths={paths.filter((path): path is string => typeof path === "string")} /> : null;
 };
 
+/** A link to a web page, in a new tab; in a conversation, one to a page on this computer first checks that its server answers. */
 function ExternalLink({ href, children, ...props }: ComponentProps<"a">) {
+	const session = useContext(LinkSessionContext);
+	const machine = useContext(FileBaseContext)?.machine;
+	// On a phone, or in a paired machine's session, the address names another computer than the one this server checks.
+	const checked = session !== null && machine === undefined && href !== undefined && isLoopbackUrl(href) && !isPhonePage();
+	const onClick = (event: MouseEvent<HTMLAnchorElement>): void => {
+		// A click with a modifier key, such as ⌘ for a background tab, stays the browser's.
+		if (!checked || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		void openLocalPage(href, session);
+	};
 	let service: "github" | "slack" | null = null;
 	let label = "";
 	let web = false;
@@ -134,7 +145,7 @@ function ExternalLink({ href, children, ...props }: ComponentProps<"a">) {
 	}
 	const title = useRead<Pick<PullRequestDetail, "title">>(bare && !props.title ? titleUrl : null);
 	return (
-		<a {...props} href={href} target="_blank" rel="noopener noreferrer">
+		<a {...props} href={href} target="_blank" rel="noopener noreferrer" onClick={onClick}>
 			{web ? (
 				<>
 					{service === "slack" ? (
@@ -173,17 +184,9 @@ const video: Components["video"] = ({ node, src: own }) => {
 	);
 };
 
-/** A link to an address on this computer, which checks that its server answers when a session of this computer wrote it; a phone cannot reach it either way. */
-function LocalLink({ href, ...props }: ComponentProps<"a"> & { href: string }) {
-	const base = useContext(FileBaseContext);
-	const session = base?.machine === undefined && !isPhonePage() ? (base?.session ?? null) : null;
-	return <ExternalLink {...props} href={href} onClick={session === null ? undefined : event => openLocalLink(event, session, href)} />;
-}
-
 /** A link in agent text: a file's path opens in the file dialog, a dashboard address such as `#session/<id>` here, anything else in a new tab. */
 const agentLink: Components["a"] = ({ href, children, node: _node, ...props }) => {
 	if (href?.startsWith("#")) return <a {...props} href={href}>{children}</a>;
-	if (href !== undefined && isLoopbackUrl(href)) return <LocalLink {...props} href={href}>{children}</LocalLink>;
 	const file = href === undefined ? null : linkedFile(href);
 	return file === null ? (
 		<ExternalLink {...props} href={href}>{children}</ExternalLink>

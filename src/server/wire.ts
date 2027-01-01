@@ -538,9 +538,12 @@ export function parseProcessStop(body: unknown): Parsed<ProcessStop> {
 	return isObject(body) && isNonEmpty(body.instanceId) && isNonEmpty(body.id) ? { ok: { instanceId: body.instanceId, id: body.id } } : null;
 }
 
-/** The body of `PUT /api/session-processes/start-server`: a live session's instance id. */
+/** The body of `PUT /api/session-processes/start-server`: a live session's instance id, and a port if any. */
 export function parseDevServerRequest(body: unknown): Parsed<DevServerRequest> {
-	return isObject(body) && isNonEmpty(body.instanceId) ? { ok: { instanceId: body.instanceId } } : null;
+	if (!isObject(body) || !isNonEmpty(body.instanceId)) return null;
+	const { instanceId, port } = body;
+	if (port === undefined) return { ok: { instanceId } };
+	return typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65_535 ? { ok: { instanceId, port } } : null;
 }
 
 /** The body of `PUT /api/session-playground/start`: a session's id and an address on this computer. */
