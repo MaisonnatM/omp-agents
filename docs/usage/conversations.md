@@ -136,6 +136,10 @@
 - **Playground** opens the newest page whose name or address says playground among the pages the session's replies listed for review, else the playground the session itself serves on this computer, as soon as its server runs.
   When that server stopped, a click runs the command the session started it with again, in the same directory, and opens the page once it answers; a start that fails says why.
   When the session's conversation does not hold a command that is safe to run again, the link stays as it is and its tooltip says the server is stopped.
+- A link in a message to an address on this computer, such as `http://localhost:5173/`, opens its page when a server answers there.
+  When none does, a notice says so and offers **Start again**, which runs the command the session started that server with, as **Playground** does, then opens the page.
+  When no command is safe to run again, the notice says to ask the session instead.
+  A click with a modifier key, a link on a phone, and one in a paired computer's session open as any other link.
 - **Open pull request** in the command menu acts on the focused pane's session while the panes show, and is offered while that session is running, the dashboard can prompt it, it works on a branch other than its repository's default branch, and GitHub names no pull request from that branch.
   The default branch is the one `origin/HEAD` names, so a repository whose clone never recorded it offers no **Open pull request** until `git remote set-head origin --auto` records it, which a session there notices at its next write.
   **Open pull request** sends the session one prompt: commit the finished work, collect the diff against `origin/<default branch>`, run one `thermo-nuclear-code-quality-review` subagent on it, apply its in-scope findings that keep behavior the same and list the skipped ones with a reason, run the project's checks again, push, open the pull request with `gh pr create`, and report its link.

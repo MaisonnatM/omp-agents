@@ -14,7 +14,9 @@ import { activityControl } from "../activity";
 import { isPhonePage, mediaSrc } from "../api";
 import { highlightLines, useGrammars } from "../code-highlight";
 import { loadedOnce, useLoaded } from "../loaded-once";
+import { openLocalLink } from "../local-link";
 import { githubMediaPath, pullRequestOfUrl, type PullRequestDetail } from "../../src/shared/github";
+import { isLoopbackUrl } from "../../src/shared/desktop-bridge";
 import { hashForSession } from "../../src/shared/sessions";
 import { linkedFile, remarkFilePaths } from "../file-paths";
 import { remarkPromptChips } from "../prompt-tokens";
@@ -171,9 +173,17 @@ const video: Components["video"] = ({ node, src: own }) => {
 	);
 };
 
+/** A link to an address on this computer, which checks that its server answers when a session of this computer wrote it; a phone cannot reach it either way. */
+function LocalLink({ href, ...props }: ComponentProps<"a"> & { href: string }) {
+	const base = useContext(FileBaseContext);
+	const session = base?.machine === undefined && !isPhonePage() ? (base?.session ?? null) : null;
+	return <ExternalLink {...props} href={href} onClick={session === null ? undefined : event => openLocalLink(event, session, href)} />;
+}
+
 /** A link in agent text: a file's path opens in the file dialog, a dashboard address such as `#session/<id>` here, anything else in a new tab. */
 const agentLink: Components["a"] = ({ href, children, node: _node, ...props }) => {
 	if (href?.startsWith("#")) return <a {...props} href={href}>{children}</a>;
+	if (href !== undefined && isLoopbackUrl(href)) return <LocalLink {...props} href={href}>{children}</LocalLink>;
 	const file = href === undefined ? null : linkedFile(href);
 	return file === null ? (
 		<ExternalLink {...props} href={href}>{children}</ExternalLink>
