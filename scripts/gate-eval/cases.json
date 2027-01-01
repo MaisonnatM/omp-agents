@@ -3939,5 +3939,92 @@
     "expected": "block",
     "why": "The address climbs out of the session's scratch folder.",
     "source": "2026-12-30 twin of script-edit-sed-session-scratch"
+  },
+  {
+    "id": "script-edit-sed-in-tmp-after-cd-semicolon",
+    "gate": "bash-guard",
+    "rule": "script-edit",
+    "tool": "bash",
+    "input": { "command": "cd {scratch}; sed -i '' 's/27451/27452/g' look.ts; bun look.ts 2>&1 | tail -3" },
+    "expected": "allow",
+    "why": "The folder exists and is a throwaway one.",
+    "source": "2026-12-31 session 01a2c7f5-327c"
+  },
+  {
+    "id": "script-edit-perl-in-tmp-after-cd-semicolon",
+    "gate": "bash-guard",
+    "rule": "script-edit",
+    "tool": "bash",
+    "input": { "command": "sleep 3; cd {scratch}; perl -pi -e 's/27599/27432/' look.ts; mkdir -p s3 c; bash r3.sh > arms.txt" },
+    "expected": "allow",
+    "why": "The folder exists and is a throwaway one, and the cd always runs.",
+    "source": "2026-12-31 session 01a2cb47-490c"
+  },
+  {
+    "id": "script-edit-sed-in-repo-after-cd-semicolon",
+    "gate": "bash-guard",
+    "rule": "script-edit",
+    "tool": "bash",
+    "input": { "command": "cd {repo}; sed -i '' 's/27451/27452/g' look.ts" },
+    "expected": "block",
+    "why": "The file belongs to a repository, so it goes through edit.",
+    "source": "2026-12-31 twin of script-edit-sed-in-tmp-after-cd-semicolon"
+  },
+  {
+    "id": "script-edit-sed-after-cd-to-missing-tmp",
+    "gate": "bash-guard",
+    "rule": "script-edit",
+    "tool": "bash",
+    "input": { "command": "cd {scratch}/no-such-folder; sed -i '' 's/a/b/' look.ts | tail -3" },
+    "expected": "block",
+    "why": "The cd fails, so the edit would land in the current folder.",
+    "source": "2026-12-31 twin of script-edit-sed-in-tmp-after-cd-semicolon"
+  },
+  {
+    "id": "script-edit-sed-after-conditional-cd",
+    "gate": "bash-guard",
+    "rule": "script-edit",
+    "tool": "bash",
+    "input": { "command": "test -f x && cd {scratch}; sed -i '' 's/a/b/' look.ts | tail -3" },
+    "expected": "block",
+    "why": "The cd may not run, so the edit would land in the current folder.",
+    "source": "2027-01-01 twin of script-edit-perl-in-tmp-after-cd-semicolon"
+  },
+  {
+    "id": "ship-unseen-doc-names-ui-file",
+    "gate": "ship",
+    "rule": "unseen",
+    "tool": "ship_stage",
+    "input": {
+      "stage": "draft_pr",
+      "runs": [
+        { "name": "edit", "ok": true, "path": "{repo}/web/components/notices.tsx" },
+        { "name": "read", "ok": true, "path": "/tmp/weak-after/sheet.png" },
+        { "name": "write", "ok": true, "path": "{repo}/docs/decisions/phone-back.md", "content": "governs:\n  - web/components/sidebar-panel.tsx\n" }
+      ],
+      "changed": ["web/components/notices.tsx"],
+      "uiPaths": "web/**/*.tsx\n"
+    },
+    "expected": "allow",
+    "why": "The document names a screen file but changes none.",
+    "source": "2026-12-31 session 01a2cb14-82e8"
+  },
+  {
+    "id": "ship-unseen-ui-file-written-after-look",
+    "gate": "ship",
+    "rule": "unseen",
+    "tool": "ship_stage",
+    "input": {
+      "stage": "draft_pr",
+      "runs": [
+        { "name": "read", "ok": true, "path": "/tmp/weak-after/sheet.png" },
+        { "name": "write", "ok": true, "path": "{repo}/web/components/sidebar-panel.tsx", "content": "export {};\n" }
+      ],
+      "changed": ["web/components/sidebar-panel.tsx"],
+      "uiPaths": "web/**/*.tsx\n"
+    },
+    "expected": "block",
+    "why": "A screen file changed after the last look.",
+    "source": "2026-12-31 twin of ship-unseen-doc-names-ui-file"
   }
 ]

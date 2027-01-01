@@ -7,6 +7,7 @@ The dashboard shows the same lines in Settings › What's new.
 - The dashboard now warns you when your Mac is on battery while a session works, and once more when the battery drops under 30%, so you can plug it in before the agents stop.
 - After an internet outage, your sessions pick their work back up within about a minute of the connection coming back, instead of waiting up to an hour.
 - You can start a stopped local page again from a conversation: clicking a link to a page on your computer that no longer answers says so and offers to start its server.
+- Opening the terminal after a reload no longer freezes the page when several terminals were still running.
 - Behind the scenes: agents can change their own throwaway files in one more common way without being stopped.
 - Behind the scenes: writing a document that only mentions a screen no longer cancels the screenshot already taken of it.
 - Behind the scenes: an agent that opens a picture still being made is now told to wait for it, instead of being told it does not exist.
