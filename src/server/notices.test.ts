@@ -13,7 +13,7 @@ import type { SyncProblem } from "../shared/settings-sync";
 import type { SlackFound } from "../slack-messages";
 import { InterruptedSessions } from "./interrupted";
 import type { ErroredRun } from "../routine-health";
-import { ACTIVITY_KINDS, DASHBOARD_KINDS, doneProjectsOf, HEALTH_KINDS, Notices, type NoticeSources, PROJECT_DONE_KINDS, PROVIDER_KINDS, STOPPED_KINDS, SYNC_KINDS, UPDATE_KINDS } from "./notices";
+import { ACTIVITY_KINDS, BATTERY_KINDS, DASHBOARD_KINDS, doneProjectsOf, HEALTH_KINDS, Notices, type NoticeSources, PROJECT_DONE_KINDS, PROVIDER_KINDS, STOPPED_KINDS, SYNC_KINDS, UPDATE_KINDS } from "./notices";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -63,6 +63,7 @@ const pr = (number: number, fields: Partial<PullRequestSummary> = {}): PullReque
 });
 
 interface State {
+	battery?: number | null | Error;
 	sync?: SyncProblem;
 	latest: string | null;
 	installed: string;
@@ -144,6 +145,10 @@ function sources(state: State): NoticeSources {
 		privateDeletes: () => [],
 		setAsides: () => [],
 		doneProjects: () => doneProjectsOf(state.projects ?? []),
+		battery: async () => {
+			if (state.battery instanceof Error) throw state.battery;
+			return state.battery ?? null;
+		},
 		syncProblem: () => state.sync ?? null,
 		now: () => state.now ?? 0,
 	};
@@ -533,6 +538,43 @@ describe("Notices", () => {
 		state.sync = undefined;
 		await notices.check(SYNC_KINDS);
 		expect(notices.list).toEqual([]);
+	});
+
+	test("a Mac on its battery is news once as it is unplugged and once more under 30%, and no news as the percentage goes down", async () => {
+		const state: State = { latest: null, installed: "18.8.0", models: [], battery: null, now: 0 };
+		const notices = new Notices(noticesPath(), sources(state), () => {});
+		const listed = async (battery: State["battery"]) => {
+			state.battery = battery;
+			state.now = (state.now ?? 0) + MINUTE;
+			await notices.check(BATTERY_KINDS);
+			return notices.list.map(notice => [notice.id, notice.kind === "battery" && notice.percent, notice.at, notice.seen]);
+		};
+		expect(await listed(null)).toEqual([]);
+		expect(await listed(31)).toEqual([["battery:unplugged", 31, 2 * MINUTE, false]]);
+		await notices.apply(["battery:unplugged"], "seen");
+		expect(await listed(30)).toEqual([["battery:unplugged", 30, 2 * MINUTE, true]]);
+		expect(await listed(29)).toEqual([["battery:low", 29, 4 * MINUTE, false]]);
+		await notices.apply(["battery:low"], "seen");
+		expect(await listed(28)).toEqual([["battery:low", 28, 4 * MINUTE, true]]);
+		// A `pmset` that fails once neither clears the notice nor makes it news again.
+		expect(await listed(new Error("pmset failed"))).toEqual([["battery:low", 28, 4 * MINUTE, true]]);
+	});
+
+	test("the battery's notice goes once the Mac is plugged in or nothing works, and unplugging it later is news again", async () => {
+		const state: State = { latest: null, installed: "18.8.0", models: [], battery: 24, now: MINUTE };
+		const notices = new Notices(noticesPath(), sources(state), () => {});
+		const checkAt = async (minute: number, battery: number | null) => {
+			state.now = minute * MINUTE;
+			state.battery = battery;
+			await notices.check(BATTERY_KINDS);
+		};
+		await checkAt(1, 24);
+		await notices.apply(["battery:low"], "seen");
+		await checkAt(2, null);
+		expect(notices.list).toEqual([]);
+		await checkAt(60, null);
+		await checkAt(61, 24);
+		expect(notices.list).toMatchObject([{ id: "battery:low", percent: 24, seen: false }]);
 	});
 
 	test("a project that asked for a notice once its plan is done gets one when every step is, and none while a step is left", async () => {

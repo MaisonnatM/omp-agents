@@ -132,6 +132,8 @@
   A session or pull request chip opens it here in the dashboard.
 - A session's header shows its title, as in `Fix login`; a session without a title shows its workspace, the last segment of its working directory (`~/code/webapp` reads `webapp`).
 - Right after a session's title, live or past, a ⋯ menu holds **Show the trajectory** (or **Show the transcript**) and **Copy session ID**, which confirms with a toast.
+- While the Mac is on its battery and a session works, a line under the header of each session running on it says how much is left and to plug it in, as agents stop if the battery runs out.
+  It goes once the Mac is plugged in or no session works, or when you clear its [notice](notifications.md).
 - A session's header, live or past, links what it works on, each opening in your browser: its own pull request as `#123`, its Linear issue as `ENG-123` with the issue's title in the tooltip, and **Playground**. A link shows only when the session has one.
 - **Playground** opens the newest page whose name or address says playground among the pages the session's replies listed for review, else the playground the session itself serves on this computer, as soon as its server runs.
   When that server stopped, a click runs the command the session started it with again, in the same directory, and opens the page once it answers; a start that fails says why.

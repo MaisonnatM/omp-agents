@@ -198,6 +198,17 @@ export function presentNotice(notice: Notice, now: number): NoticePresentation {
 				// You asked for it, and the last step is often ticked by an agent while you look elsewhere.
 				toast: { kind: "news", duration: Infinity },
 			};
+		case "battery":
+			return {
+				...NEWS,
+				source: "sessions",
+				headline: notice.low ? `The Mac's battery is low: ${notice.percent}%` : `The Mac is on battery: ${notice.percent}%`,
+				preview: "Agents stop if the battery runs out. Plug the Mac in.",
+				link: null,
+				face: { kind: "warning" },
+				// Agents work while you look elsewhere; it closes by itself once the Mac is plugged in.
+				toast: { kind: "news", duration: Infinity },
+			};
 		case "sync":
 			return {
 				...NEWS,

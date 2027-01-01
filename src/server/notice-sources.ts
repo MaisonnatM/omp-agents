@@ -1,4 +1,5 @@
 /** What the bell's checks read, from omp, the dashboard's checkout, GitHub, Slack, and the dashboard's own parts. */
+import { batteryWhileWorking } from "../calm";
 import { integrationFetch, integrationSignedIn } from "../integrations";
 import { agentModelUpdates, modelUpdates, upgradeModel } from "../settings";
 import { lossesOfUpdate } from "../omp/patches";
@@ -101,6 +102,7 @@ export function noticeSources(deps: NoticeSourcesDeps): NoticeSources {
 		privateDeletes: deps.privateDeletes,
 		setAsides: deps.setAsides,
 		doneProjects: () => doneProjectsOf(deps.projects()),
+		battery: () => batteryWhileWorking(deps.hosts()),
 		syncProblem: deps.syncProblem,
 		now: Date.now,
 	};

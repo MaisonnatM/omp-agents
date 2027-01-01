@@ -56,6 +56,8 @@ export interface NoticeSources {
 	setAsides(): SetAsideChange[];
 	/** The projects that asked for a notice once their plan is done, and whose plan is, as {@link doneProjectsOf} picks them. */
 	doneProjects(): ProjectDone[];
+	/** The percentage left in the battery this computer runs on while a session works, or `null`. */
+	battery(): Promise<number | null>;
 	/** Why settings sync waits on the user, or `null`. */
 	syncProblem(): SyncProblem | null;
 	now(): number;
@@ -85,6 +87,10 @@ export const SET_ASIDE_KINDS = ["set-aside"] as const satisfies readonly NoticeK
 export const MAX_SET_ASIDES = 20;
 /** The kinds the project list looks for each time it changes. */
 export const PROJECT_DONE_KINDS = ["project-done"] as const satisfies readonly NoticeKind[];
+/** The kinds the battery check looks for. */
+export const BATTERY_KINDS = ["battery"] as const satisfies readonly NoticeKind[];
+/** Under this percentage left, the battery is low, which is news again. */
+const LOW_BATTERY_PERCENT = 30;
 /** The kinds settings sync looks for after each sync. */
 export const SYNC_KINDS = ["sync"] as const satisfies readonly NoticeKind[];
 
@@ -139,6 +145,7 @@ const LOOKED_FOR: Record<NoticeKind, string> = {
 	"private-deleting": "private sessions about to be deleted",
 	"set-aside": "agents' changes set aside",
 	"project-done": "projects whose plan is done",
+	battery: "a Mac on its battery",
 	sync: "a settings sync that waits on you",
 };
 
@@ -213,6 +220,13 @@ function healthNotices(runs: ErroredRun[], at: number): Unscoped[] {
 function syncNotices(problem: SyncProblem | null, at: number): Unscoped[] {
 	if (problem === null) return [];
 	return [{ id: problem.problem === "conflict" ? `sync:conflict:${problem.paths.join(",")}` : `sync:${problem.problem}`, at, kind: "sync", ...problem }];
+}
+
+/** The one notice for a battery with `percent` left, none for `null`. Its id changes only as the battery gets low, so the percentage going down is no news. */
+function batteryNotices(percent: number | null, at: number): Unscoped[] {
+	if (percent === null) return [];
+	const low = percent < LOW_BATTERY_PERCENT;
+	return [{ id: low ? "battery:low" : "battery:unplugged", at, kind: "battery", percent, low }];
 }
 
 /** The open projects of `projects` that asked for a notice once their plan is done, and whose plan has steps and all of them done. */
@@ -396,6 +410,8 @@ export class Notices {
 					this.#sources.doneProjects().map(each => ({ id: `project-done:${each.projectId}`, at: this.#sources.now(), kind: "project-done" as const, ...each })),
 					false,
 				);
+			case "battery":
+				return all(batteryNotices(await this.#sources.battery(), this.#sources.now()), false);
 			case "sync":
 				return all(syncNotices(this.#sources.syncProblem(), this.#sources.now()), false);
 		}

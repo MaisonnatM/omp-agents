@@ -47,7 +47,7 @@ import { liveUpdateHandler } from "./live-update";
 import { Loops, repeat } from "./loops";
 import type { MergeCleanup } from "./merge-cleanup";
 import { MERGE_QUEUE_TICK_MS, type MergeQueue } from "./merge-queue";
-import { ACTIVITY_KINDS, DASHBOARD_KINDS, HEALTH_KINDS, MAX_SET_ASIDES, Notices, PRIVATE_KINDS, PROJECT_DONE_KINDS, PROVIDER_KINDS, REBASE_KINDS, SET_ASIDE_KINDS, STOPPED_KINDS, SYNC_KINDS, UPDATE_KINDS } from "./notices";
+import { ACTIVITY_KINDS, BATTERY_KINDS, DASHBOARD_KINDS, HEALTH_KINDS, MAX_SET_ASIDES, Notices, PRIVATE_KINDS, PROJECT_DONE_KINDS, PROVIDER_KINDS, REBASE_KINDS, SET_ASIDE_KINDS, STOPPED_KINDS, SYNC_KINDS, UPDATE_KINDS } from "./notices";
 import type { PrivateDeleting, SetAsideChange } from "../shared/notices";
 import { noticeSources } from "./notice-sources";
 import { OwnerLock } from "../../templates/omp/agent/extensions/github/owner-lock";
@@ -442,7 +442,7 @@ export class Dashboard {
 				// Every server shows the sends, and the one that owns the unattended work sends them and saves what it did.
 				scheduled.reload();
 				broadcasts.pushList("scheduled");
-				await notices.check(STOPPED_KINDS);
+				await notices.check([...STOPPED_KINDS, ...BATTERY_KINDS]);
 				this.#fireTriggers();
 				if (!this.#claimUnattendedWork()) return;
 				// It reads every sandbox's checkout, which takes minutes, so the routines and sends after it do not wait for it.
