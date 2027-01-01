@@ -104,6 +104,12 @@
   Link labels are semibold (font weight 600) and underlined beside their icons, without underlining the icons.
   A link loads nothing before you click it: a favicon fetched from the link's host, or from a favicon service, would send that hostname out the moment the text rendered, and a prompt-injected agent can write a secret into a hostname.
   For the same reason, resting the pointer on it shows only its address in the link preview card, and the server reads neither its page nor its icon.
+- Clicking a link to a page on this computer, such as `http://localhost:5173`, in a conversation first checks that its server still answers, then opens it as any other link.
+  When nothing answers, a message says so, and **Start again** starts the session's dev server on that same port, as **Start dev server** does, and opens the page.
+  When the dashboard cannot tell how to start it, it asks the session to start the server it had at that address.
+  A session that has ended shows what to do instead: resume it, then click the link again.
+  The check connects only to this computer and runs only on a click.
+  A click with ⌘, Ctrl, Shift, or Option, a link in a paired machine's session, and a link on your phone open without it.
 - A path to a text file in agent text opens the file in a dialog: `.md`, `.markdown`, `.txt`, `.log`, `.csv`, `.tsv`, `.json`, `.jsonl`, `.yaml`, `.yml`, `.toml`, `.xml`, `.diff`, or `.patch`.
   An absolute or `~/` path opens from plain text, inline code, or a link, `file://` included; a relative one opens from inline code or a link, against the linked worktree the session works in, else the session's directory.
   A `:line` suffix, as in `docs/usage.md:12`, is dropped; hover the path to read the file it opens.

@@ -168,11 +168,16 @@ export function isLoopbackUrl(url: string): boolean {
 	return isWebUrl(url) && LOOPBACK_HOSTS.has(URL.parse(url)?.hostname ?? "");
 }
 
+/** The port the http or https address `url` names, or its scheme's own when it names none. */
+export function portOf(url: string): number {
+	const { port, protocol } = new URL(url);
+	return port === "" ? (protocol === "https:" ? 443 : 80) : Number(port);
+}
+
 /** The port of `url` when it is on this computer at one of `ports`, else `null`. */
 function portIn(url: string, ports: readonly number[]): number | null {
-	const parsed = URL.parse(url);
-	if (parsed === null || !isLoopbackUrl(url)) return null;
-	const port = parsed.port === "" ? (parsed.protocol === "https:" ? 443 : 80) : Number(parsed.port);
+	if (!isLoopbackUrl(url)) return null;
+	const port = portOf(url);
 	return ports.includes(port) ? port : null;
 }
 
