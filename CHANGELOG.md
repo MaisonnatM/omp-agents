@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2027-01-01
+- The dashboard now warns you when your Mac is on battery while a session works, and once more when the battery drops under 30%, so you can plug it in before the agents stop.
 - After an internet outage, your sessions pick their work back up within about a minute of the connection coming back, instead of waiting up to an hour.
 - You can start a stopped local page again from a conversation: clicking a link to a page on your computer that no longer answers says so and offers to start its server.
 - Behind the scenes: agents can change their own throwaway files in one more common way without being stopped.
