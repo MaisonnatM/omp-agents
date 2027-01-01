@@ -52,6 +52,8 @@ interface Run {
 	command?: string;
 	async?: boolean;
 	path?: string;
+	/** For a `write` call: the text it saves. */
+	content?: string;
 	/** For a `task` call: the agent each of its tasks names. */
 	agents?: string[];
 	/** For a passing check: its checkout's content fingerprint while it ran. */
@@ -71,6 +73,7 @@ function runInput(run: Run): Record<string, unknown> {
 	return {
 		...(run.command === undefined ? {} : { command: run.command, async: run.async ?? false }),
 		...(run.path === undefined ? {} : { path: run.path }),
+		...(run.content === undefined ? {} : { content: run.content }),
 		...(run.agents === undefined ? {} : { tasks: run.agents.map(agent => ({ agent, task: "review" })) }),
 	};
 }
@@ -211,12 +214,12 @@ async function worktreeVerdict({ tool, input }: Case, { repo, worktree }: { repo
 	}
 }
 
-/** Runs one case through its gate. `repo` replaces `{repo}` in commands: a scratch git repository with a `main`, on a feature branch. */
+/** Runs one case through its gate. `repo` replaces `{repo}` in commands: a scratch git repository with a `main`, on a feature branch. In a bash-guard case it also replaces `{scratch}`, a temporary directory that exists. */
 async function verdict(c: Case, repo: string): Promise<{ fired: boolean; detail: string }> {
 	if (c.gate === "bash-guard") {
 		// The scratch repository sits in the temporary directory, which a script may rewrite, so a script-edit case names a repository outside it.
 		const at = c.rule === "script-edit" ? "/repo" : repo;
-		const v = c.tool === "read" ? checkRead(c.input.path ?? "") : c.tool === "eval" ? checkEval((c.input.code ?? "").replaceAll("{repo}", at)) : checkBash((c.input.command ?? "").replaceAll("{repo}", at), at);
+		const v = c.tool === "read" ? checkRead(c.input.path ?? "") : c.tool === "eval" ? checkEval((c.input.code ?? "").replaceAll("{repo}", at)) : checkBash((c.input.command ?? "").replaceAll("{repo}", at).replaceAll("{scratch}", repo), at);
 		return { fired: v !== undefined, detail: v?.reason ?? "" };
 	}
 	if (c.gate === "lint") {
