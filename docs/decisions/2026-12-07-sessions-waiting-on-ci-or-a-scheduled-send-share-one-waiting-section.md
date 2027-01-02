@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2027-01-02-the-sidebar-sorts-sessions-by-what-they-need
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
 governs:

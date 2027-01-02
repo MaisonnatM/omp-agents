@@ -90,10 +90,10 @@ export function App() {
 	// The sidebar's workspace folders show the selected Workspace's projects and those of every Workspace; a session row's menu still offers each open project.
 	const rosterProjects = useMemo(() => projects.filter(project => inWorkspace(project, workspace)), [projects, workspace]);
 	const inbox = useInbox(visible, state.remoteHosts, pullRequestsScope, state.connected);
-	const sessions = useSessionLists(scope, state.remoteHosts, rosterProjects, state.threads, inbox.stopped);
 	const routineSessionIdsRef = useRef<ReadonlySet<string>>(new Set());
 	const routineSessionIds = useMemo(() => (routineSessionIdsRef.current = routineSessionIdsOf(state.routines, routineSessionIdsRef.current)), [state.routines]);
 	const repairSessionIds = useMemo((): ReadonlySet<string> => new Set(state.repairs), [state.repairs]);
+	const sessions = useSessionLists(scope, state.remoteHosts, state.threads, inbox.stopped, routineSessionIds, repairSessionIds);
 	const overlays = useOverlays();
 	const display = useTranscriptDisplay();
 	const terminal = useTerminalPanel();
@@ -276,6 +276,7 @@ export function App() {
 									<AppSidebar
 										scope={scope}
 										sessions={sessions}
+										projects={rosterProjects}
 										page={page}
 										panes={layout.panes}
 										row={row}
@@ -287,8 +288,6 @@ export function App() {
 										inboxCount={inbox.items.length}
 										usage={state.usage}
 										onPickWorkspace={switchWorkspace}
-										routineSessionIds={routineSessionIds}
-										repairSessionIds={repairSessionIds}
 										onSearch={showSearch}
 									/>
 								</DashboardSidebar>

@@ -47,7 +47,7 @@ A dashboard session whose omp stopped while no dashboard server watched it, with
 _Avoid_: Crashed session, orphan
 
 **Discarded session**:
-A dashboard session whose omp the dashboard ended after it sat idle, or to make room for a new session, that keeps its row in its workspace's folder, or in the Inbox while it asks you for something, and resumes from its session file when opened.
+A dashboard session whose omp the dashboard ended after it sat idle, or to make room for a new session, that keeps its row under **Settled**, or in the Inbox while it asks you for something, and resumes from its session file when opened.
 _Avoid_: Suspended session, sleeping session, hibernated session
 
 **Private session**:
@@ -125,7 +125,7 @@ Its checks reflect real setup; only its dismissal, its closed state, and the ste
 _Avoid_: Onboarding, tour, checklist
 
 **Sidebar**:
-The column down the window's left side: the omp mark and the command menu at its top, the page list, the roster, and at its foot the plan quota of each provider, with this computer's memory while it runs low.
+The column down the window's left side: the omp mark and the command menu at its top, the search field, the roster, and at its foot the page icons and the plan quota of each provider, with this computer's memory while it runs low.
 _Avoid_: Nav, navigation rail, left panel
 
 **Window header**:
@@ -133,7 +133,7 @@ The row across the top of the window, above the page, that drags the desktop win
 _Avoid_: Title bar, header tabs (removed), tab strip
 
 **Roster**:
-The sessions of the selected Workspace, as the sidebar lists them: its running and interrupted sessions, and the ended ones under **Past**.
+The sessions of the selected Workspace, as the sidebar sorts them by what they need: **Needs you**, **Working**, **Settled**, and the interrupted and ended ones under **Past**.
 _Avoid_: Session list
 
 **Inbox**:
@@ -161,7 +161,7 @@ _Avoid_: Targeted tests
 
 
 **Workspace**:
-A repository's main checkout, or a directory outside git, that sessions run in, which the sidebar's **Workspaces** label filters by; a session in a linked git worktree counts in its repository's workspace.
+A repository's main checkout, or a directory outside git, that sessions run in, which the filter button beside the sidebar's search field filters by; a session in a linked git worktree counts in its repository's workspace.
 _Avoid_: repo, folder
 
 **General workspace**:
