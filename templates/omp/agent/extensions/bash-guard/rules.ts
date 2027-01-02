@@ -1,13 +1,13 @@
 // The rules `bash-guard.ts` applies before a bash or read call runs, each naming what the agent should do instead.
 // A push to the target of a repository that lands through `land` is `land/gate.ts`'s; these fill the gaps around it.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { dirname, isAbsolute, join, posix, resolve, sep } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { isAbsolute, join, posix, resolve, sep } from "node:path";
 import { configAt, parseRefspec } from "../land/gate";
 import { expandLiterals, located, type Parsed, parse, positionals, program, split, substitute, within } from "../shell/commands";
 import { commandLine } from "../shell/winproc";
 import { pythonWrites } from "./python";
+import { inScratch, landing, mayRewrite, redirects } from "./scratch";
 
 /** Why a call may not run; `ask` holds the question when the user may still allow it. */
 export interface Verdict {
@@ -530,55 +530,6 @@ function scriptRewrite(code: string): Verdict | undefined {
 	if (READS.test(code) && WRITES.test(code) && SUBSTITUTES.test(code) && !BULK.test(code)) return { reason: SCRIPT_EDIT_REASON };
 }
 
-/** Scratch files no review reads, which a script may rewrite in place and the shell may print. */
-const SCRATCH = /^(?:[A-Z]:)?(?:\/tmp\/|\/private\/tmp\/|(?:\/private)?\/var\/folders\/|\/dev\/null$)/;
-/** The temporary directory of Windows, which lies under the user's home, written with `/`. */
-const WINDOWS_TEMP = process.platform === "win32" ? `${resolve(tmpdir()).replaceAll(sep, "/")}/` : undefined;
-
-/** A session's own scratch file, `local://<name>`, which lies in no repository; one with `..`, an escape, or an empty name is not. */
-const SESSION_SCRATCH = /^local:\/\/(?!.*\.\.)[\w@+=:,.-][\w@+=:,./-]*$/;
-
-const inScratch = (path: string) => SCRATCH.test(path) || (WINDOWS_TEMP !== undefined && path.startsWith(WINDOWS_TEMP));
-
-/** Where a write to `path` lands once the symlinks of the part that exists are followed. */
-function landing(path: string): string {
-	// A root, `/` or `C:/`, is its own parent.
-	for (let dir = path; dirname(dir) !== dir; dir = dirname(dir)) {
-		try {
-			return join(realpathSync(dir), path.slice(dir.length)).replaceAll(sep, "/");
-		} catch {
-			// Not there yet: its parent decides.
-		}
-	}
-	return path;
-}
-
-/** Whether `path`, absolute and normalized, lies in a folder under `~/code` that no git repository holds, such as one of measurement scripts. */
-function outsideRepos(path: string): boolean {
-	const code = `${(process.env.HOME ?? homedir()).replaceAll(sep, "/")}/code`;
-	const holds = (root: string, file: string) => {
-		if (!file.startsWith(`${root}/`) || dirname(file) === root) return false;
-		for (let dir = dirname(file); ; dir = dirname(dir)) {
-			if (existsSync(join(dir, ".git"))) return false;
-			if (dirname(dir) === dir) return true;
-		}
-	};
-	return holds(code, path) && holds(landing(code), landing(path));
-}
-
-/** Whether `line` holds a redirect or a pipe outside quotes, which could write a file the rest of the line does not name. */
-const redirects = (line: string): boolean => /[|>]/.test(line.replace(/'[^']*'|"[^"]*"/g, ""));
-
-/** Whether a script in `line` may rewrite `file`, named from `dir`, in place: a scratch file, or one `outsideRepos` when the script is `plain`, known to write only that file, and `line` holds no `..`, which could climb out of a symlinked folder unseen, and no redirect or pipe outside quotes, which could write another; one that an unknown `dir`, a variable, a glob, `~user`, or a symlink out of those directories decides is not. */
-function mayRewrite(line: string, plain: boolean, dir: string | null, file: string): boolean {
-	if (SESSION_SCRATCH.test(file)) return true;
-	// `within` gives Windows paths with backslashes; on other systems one in a path is an escape or part of a name.
-	const path = file === "/dev/null" ? file : (within(dir, file)?.replaceAll(sep, "/") ?? null);
-	if (path === null || /[$`*?[{\\]|\/~/.test(path)) return false;
-	const named = posix.normalize(path);
-	return (inScratch(named) && inScratch(landing(named))) || (plain && !line.includes("..") && !redirects(line) && outsideRepos(named));
-}
-
 const MOVES = /^(?:cd|pushd|popd)$/;
 /** What may run a later command conditionally, in a subshell, or as text: a group, a compound command, a heredoc, a comment, or an escape. */
 const NESTS = /[(){}`#\\]|<<|\b(?:if|then|else|elif|while|until|do|for|case|select|function)\b/;
@@ -636,6 +587,9 @@ function cellWritesOnlyScratch(code: string): boolean {
 /** A line that hands Python one script through a heredoc: what comes before the program, the tag's quote, the tag, the script, and what follows. */
 const PYTHON_HEREDOC = /^([^\n]*?)(?<=^|\s)(?:[\w./-]*\/)?python3?(?:\.\d+)?(?:\s+-)?\s*<<\s*(['"]?)(\w+)\2[ \t]*\n([\s\S]*?)\n\3(?:\n([\s\S]*))?$/;
 
+/** A run of a Python file named in full, as a command of its own. */
+const RUNS_PYTHON_FILE = /(^|[;\n]|&&)[ \t]*python3?(?:\.\d+)?[ \t]+\/[\w@%+=:,./-]+\.py(?=\s|;|$)/g;
+
 /** Whether `line` runs one Python heredoc, or a scratch script it saves through one, whose every write goes to a file it `mayRewrite`. */
 function rewritesOnlyFree(line: string, cwd: string | null): boolean {
 	const saved = line.trim().match(SAVED_PYTHON);
@@ -648,13 +602,18 @@ function rewritesOnlyFree(line: string, cwd: string | null): boolean {
 	const match = line.trim().match(PYTHON_HEREDOC);
 	if (!match) return false;
 	const [, before = "", quote, , code = "", after = ""] = match;
+	// `os.replace` moves a file unseen by `pythonWrites`.
+	if (/\bos\b/.test(code)) return false;
 	// The shell expands the script of an unquoted tag before Python reads it.
-	if (/\bpython/.test(before + after) || (!quote && /[$\\]/.test(code))) return false;
+	if (/\bpython/.test(before + after.replace(RUNS_PYTHON_FILE, "$1")) || (!quote && /[$\\]/.test(code))) return false;
 	const run = `${before}python3`;
 	const at = located(run, cwd).at(-1);
-	if (at?.words[0] !== "python3" || !surelyPlaced(run, parse(run).slice(0, -1))) return false;
+	if (at?.words[0] !== "python3") return false;
+	// Where a `cd` may have failed, only a path written in full says what is written.
+	const dir = surelyPlaced(run, parse(run).slice(0, -1)) ? at.dir : null;
 	const written = pythonWrites(code);
-	return written !== undefined && written.length > 0 && written.every(path => mayRewrite(line, true, at.dir, path));
+	// The system follows a symlink before the `..` after it, which `mayRewrite` does not.
+	return written !== undefined && written.length > 0 && written.every(path => !/(?:^|\/)\.\.(?:\/|$)/.test(path) && mayRewrite(line, true, dir, path));
 }
 
 /** The script and the files of an in-place `sed` or `perl` edit: the `-e` value or, for `sed`, the first positional, and the positionals past it. */

@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2027-01-02
 - The dashboard no longer warns you when your Mac is on battery: the line above each conversation, the pop-up, and the notice are gone.
+- Behind the scenes: agents can turn one throwaway file into another from inside a project folder without being stopped.
 
 ## 2027-01-01
 - The dashboard now warns you when your Mac is on battery while a session works, and once more when the battery drops under 30%, so you can plug it in before the agents stop.
