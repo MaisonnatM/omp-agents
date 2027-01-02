@@ -10,7 +10,6 @@ import { ThemeBackdrop } from "./components/theme-backdrop";
 import { CommandPalette } from "./components/command-palette/command-palette";
 import { WindowHeader } from "./components/header-controls";
 import {
-	BatteryNoticeContext,
 	type DashboardActions,
 	DashboardActionsContext,
 	type DashboardStatus,
@@ -260,14 +259,12 @@ export function App() {
 	const pageList = useMemo(() => listPage && <PageList page={listPage} states={state.modules} sectionTarget={sectionTarget} onSectionTarget={setSectionTarget} />, [listPage, state.modules, sectionTarget]);
 	const showSearch = useCallback(() => dispatchPalette({ type: "open" }), [dispatchPalette]);
 	const unreadNotices = useMemo(() => state.notices.filter(notice => !notice.read).length, [state.notices]);
-	const batteryNotice = useMemo(() => state.notices.find(notice => notice.kind === "battery") ?? null, [state.notices]);
 
 	return (
 		<DashboardActionsContext.Provider value={actions}>
 			<DashboardStatusContext.Provider value={status}>
 				<ScheduledSends.Provider value={state.scheduled}>
 					<OpenProjectsContext.Provider value={projects}>
-					<BatteryNoticeContext.Provider value={batteryNotice}>
 					<SessionListsContext.Provider value={sessions}>
 						<div className="relative isolate flex h-svh flex-col bg-sidebar handheld:h-dvh handheld:overflow-x-clip handheld:bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
 							<ThemeBackdrop />
@@ -426,7 +423,6 @@ export function App() {
 							<LinkPreviewCard />
 						</div>
 					</SessionListsContext.Provider>
-					</BatteryNoticeContext.Provider>
 					</OpenProjectsContext.Provider>
 				</ScheduledSends.Provider>
 			</DashboardStatusContext.Provider>

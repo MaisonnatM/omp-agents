@@ -48,18 +48,6 @@ test("an omp-agents update that did not start says where omp-agents went back to
 	});
 });
 
-test("a Mac on its battery says how much is left and what to do, and stays toasted", () => {
-	const battery = (percent: number, low: boolean): Notice => ({ id: "b", ...flags, kind: "battery", percent, low });
-	expect(presentNotice(battery(68, false), NOW)).toMatchObject({
-		source: "sessions",
-		headline: "The Mac is on battery: 68%",
-		preview: "Agents stop if the battery runs out. Plug the Mac in.",
-		link: null,
-		toast: { kind: "news", duration: Infinity },
-	});
-	expect(presentNotice(battery(24, true), NOW).headline).toBe("The Mac's battery is low: 24%");
-});
-
 test("sessions that stopped mid-turn are counted, named as past sessions are, stay toasted, open the first of them, and Continue all carries their ids", () => {
 	const stopped = (sessions: StoppedSession[]): Notice => ({ id: "x", ...flags, kind: "stopped", sessions });
 	expect(presentNotice(stopped([{ sessionId: "s1", title: "Fix the login", cwdDisplay: "~/code/webapp" }]), NOW)).toMatchObject({ source: "sessions", headline: "1 session stopped mid-turn", preview: "Fix the login" });

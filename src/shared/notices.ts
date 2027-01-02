@@ -147,13 +147,6 @@ export interface ProjectDone {
 
 export type ProjectDoneSubject = { kind: "project-done" } & ProjectDone;
 
-/** This computer runs on its battery while a session works, with `percent` of it left; `low` once that is under 30%. */
-export interface BatterySubject {
-	kind: "battery";
-	percent: number;
-	low: boolean;
-}
-
 /** Settings sync waits on you: files to choose a side for, a sync held for its many deletions, or syncs that keep failing. */
 export type SyncSubject = { kind: "sync" } & SyncProblem;
 
@@ -170,7 +163,6 @@ export type NoticeSubject =
 	| PrivateDeletingSubject
 	| SetAsideSubject
 	| ProjectDoneSubject
-	| BatterySubject
 	| SyncSubject;
 
 export type NoticeKind = NoticeSubject["kind"];
@@ -194,7 +186,6 @@ export type Notice = { id: string; at: number; seen: boolean; read: boolean } & 
 	| PrivateDeletingSubject
 	| SetAsideSubject
 	| ProjectDoneSubject
-	| BatterySubject
 	| SyncSubject
 );
 
