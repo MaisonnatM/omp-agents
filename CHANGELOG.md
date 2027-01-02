@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2027-01-02
+- Behind the scenes: agents can turn one throwaway file into another from inside a project folder without being stopped.
+
 ## 2027-01-01
 - The dashboard now warns you when your Mac is on battery while a session works, and once more when the battery drops under 30%, so you can plug it in before the agents stop.
 - After an internet outage, your sessions pick their work back up within about a minute of the connection coming back, instead of waiting up to an hour.

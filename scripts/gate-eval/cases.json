@@ -4026,5 +4026,65 @@
     "expected": "block",
     "why": "A screen file changed after the last look.",
     "source": "2026-12-31 twin of ship-unseen-doc-names-ui-file"
+  },
+  {
+    "id": "script-edit-python-tmp-to-tmp-from-repo",
+    "gate": "bash-guard",
+    "rule": "script-edit",
+    "tool": "bash",
+    "input": { "command": "cd {repo}; python3 - <<'E'\na=open('/tmp/new.py').read()\nb=a.replace('g.fast(.3)','g.fast(.1)')\nopen('/tmp/new2.py','w').write(b.replace('/tmp/new.json','/tmp/new2.json'))\nE\npython3 /tmp/new2.py\ngrep -n 'const EVENTS' -A4 main.js | cut -c1-900" },
+    "expected": "allow",
+    "why": "It writes only a throwaway file named in full, wherever the cd lands.",
+    "source": "2027-01-01 session 01a2cb47-490c"
+  },
+  {
+    "id": "script-edit-python-relative-write-after-cd",
+    "gate": "bash-guard",
+    "rule": "script-edit",
+    "tool": "bash",
+    "input": { "command": "cd {repo}; python3 - <<'E'\na=open('/tmp/new.py').read()\nopen('main.js','w').write(a.replace('g.fast(.3)','g.fast(.1)'))\nE\npython3 /tmp/new2.py" },
+    "expected": "block",
+    "why": "The file it writes belongs to the repository.",
+    "source": "2027-01-01 twin of script-edit-python-tmp-to-tmp-from-repo"
+  },
+  {
+    "id": "script-edit-python-tmp-and-repo-writes",
+    "gate": "bash-guard",
+    "rule": "script-edit",
+    "tool": "bash",
+    "input": { "command": "cd {repo}; python3 - <<'E'\na=open('/tmp/new.py').read().replace('g.fast(.3)','g.fast(.1)')\nopen('/tmp/new2.py','w').write(a)\nopen('{repo}/main.js','w').write(a)\nE\npython3 /tmp/new2.py" },
+    "expected": "block",
+    "why": "One of its two writes goes to the repository.",
+    "source": "2027-01-01 twin of script-edit-python-tmp-to-tmp-from-repo"
+  },
+  {
+    "id": "script-edit-python-tmp-then-inline-python",
+    "gate": "bash-guard",
+    "rule": "script-edit",
+    "tool": "bash",
+    "input": { "command": "cd {repo}; python3 - <<'E'\na=open('/tmp/new.py').read()\nopen('/tmp/new2.py','w').write(a.replace('g.fast(.3)','g.fast(.1)'))\nE\npython3 -c \"open('main.js','w').write(open('/tmp/new2.py').read())\"" },
+    "expected": "block",
+    "why": "The inline script after it writes a file of the repository.",
+    "source": "2027-01-01 twin of script-edit-python-tmp-to-tmp-from-repo"
+  },
+  {
+    "id": "script-edit-python-tmp-moved-into-repo",
+    "gate": "bash-guard",
+    "rule": "script-edit",
+    "tool": "bash",
+    "input": { "command": "cd {repo}; python3 - <<'E'\nimport os\na=open('/tmp/new.py').read()\nopen('/tmp/new2.py','w').write(a.replace('g.fast(.3)','g.fast(.1)'))\nos.replace('/tmp/new2.py','{repo}/main.js')\nE" },
+    "expected": "block",
+    "why": "It moves the throwaway file over one of the repository.",
+    "source": "2027-01-02 DeepSeek review of script-edit-python-tmp-to-tmp-from-repo"
+  },
+  {
+    "id": "script-edit-python-tmp-climbs-out",
+    "gate": "bash-guard",
+    "rule": "script-edit",
+    "tool": "bash",
+    "input": { "command": "cd {repo}; python3 - <<'E'\na=open('/tmp/link/../main.js').read()\nopen('/tmp/link/../main.js','w').write(a.replace('g.fast(.3)','g.fast(.1)'))\nE" },
+    "expected": "block",
+    "why": "When /tmp/link is a symlink into a repository, the climb lands in that repository.",
+    "source": "2027-01-02 DeepSeek review of script-edit-python-tmp-to-tmp-from-repo"
   }
 ]
