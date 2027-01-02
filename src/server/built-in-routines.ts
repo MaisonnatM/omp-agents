@@ -57,6 +57,7 @@ export const MEMORY_DREAMING_PROMPT = [
 	"- Rewrites: memories whose line or body is vague, too long, or out of date, with the new line and body under the same slug.",
 	"- New memories that no memory holds yet: lessons, each a mistake that cost a session real time or came back in two or more sessions, with the fix that worked, and facts, each true of the repository, its tools, or this machine and shown by none of its code and docs. Give each its kind, slug, line, and body, and the session it came from. One about this machine or omp itself, seen in several repositories, goes to this Workspace's repository.",
 	`- Keep each line self-contained and at most ${LINE_MAX} characters, and each body at most ${BODY_MAX}. Leave out what one session alone needs, what the repository's files already say, and secrets, tokens, and personal data.`,
+	"- Preferences: feedback I gave on a look, a pattern, or a way of working that no memory holds, each as a fact whose slug starts with `pref-`, whose line is the rule, and whose body quotes me. Feedback I had to give twice or more comes first, with each session where I said it; when a lint rule or a test can check it, propose that as a repository change too. Never drop a `pref-` memory because the code follows it now.",
 	"- Repository changes, in place of a memory, when a change would stop the mistake happening again: a bug or a missing check in the code, a wrong or missing line in its `AGENTS.md`, `LEARNINGS.md`, or docs, or a memory every session there needs, which belongs in its docs.",
 	"  A decision I stated in my own words is never a memory: propose a decision record in the repository's `docs/decisions` through the decision-records skill, and move there any memory that holds one.",
 	"  Give each change the repository, the file, the change, the sessions that show why, a one-line prompt I can send a new session there, and how that repository lands: the `land` tool when it commits `.omp/land.json`, a pull request otherwise.",
@@ -360,6 +361,10 @@ export function builtInRoutinesFor(workspaces: readonly string[]): RoutineSpec[]
  */
 export const PAST_PROMPTS: Readonly<Record<string, readonly string[]>> = {
 	"learn-my-words-daily": ["cf37370a7c051da4afa8848979b9e16cae9ebe67f01830ed407d84ad28ac4aa7"],
+	"memory-dreaming-nightly": [
+		"d38c8f3f2e267021e8fb6c4248240752496622f6ad5bbf6434a8ef296a8c5d42",
+		"c0c1339f763d0f6d91d5e9b865d2ea51a2480920d41c415678ec2bf8657be414",
+	],
 	"routine-receipt-weekly": ["e76d48493a13e7280c3ee6667ca2f57d93edf62bebde740495dae750be55a2e2"],
 	"harness-loop-daily": [
 		"1d458fd7c7e68a3c15a4c886b259bdff59bd2a1f8cc19cf59c7fd506837d61dd",

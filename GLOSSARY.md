@@ -96,6 +96,10 @@ The decisions, facts, and lessons the sessions of one git repository share throu
 It is separate from omp's own memory.
 _Avoid_: Shared memory, team memory, knowledge base
 
+**Preference**:
+A project memory whose slug starts with `pref-`: how the user wants things in one repository, said once, and kept in the context of every session and subagent there.
+_Avoid_: Taste rule, feedback memory
+
 **omp memory**:
 What omp itself recalls across sessions of a workspace, through the store its `memory.backend` setting picks, which Settings › omp memory shows and edits.
 It is separate from project memory.

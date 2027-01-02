@@ -84,6 +84,7 @@ A settled ask skips the judge.
 When the user accepts or rejects a look, record it before the next edit: `bun ~/.omp/agent/scripts/design-guide.ts add --verdict accepted|rejected --image <the screenshot he saw> --surface <name> --quote <his words> --lesson <the rule>`.
 Add `--guess` when he gave no reason and the lesson is yours.
 When a verdict contradicts a rule of the guide, change that rule too.
+When the lesson holds beyond this screen, save it as a `pref-` project memory too, so sessions that never open the guide follow it.
 
 The critique runs once the user approves the direction: by saying so, or by asking to merge, to mark the PR ready, or to ship.
 In `/ship` it runs before the Interface review stage.

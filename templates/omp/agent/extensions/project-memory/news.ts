@@ -1,4 +1,5 @@
 import { indexText, memoryChanges, memoryTip, readMemory, type MemoryChange } from "./memory";
+import { withoutPreferences } from "./preferences";
 import { contains, landings, ownFiles, readIntents, targetOf, type Intent, type Landing, type Place, type Sha, type Target } from "./repo";
 
 export const NOTE_TYPE = "omp-agents.project-memory";
@@ -161,7 +162,7 @@ export function newsFor(place: Place, session: string, seen: Seen | null, now: D
 	const memory = memoryTip(commonDir);
 	const next: Seen = { tip: target.tip, memory, at: now.toISOString() };
 	if (!seen) {
-		const text = briefText(place, target, indexText(readMemory(commonDir, memory)), landings(place.top, target, { newest: NEWEST }, null), readIntents(place.root));
+		const text = briefText(place, target, indexText(withoutPreferences(readMemory(commonDir, memory))), landings(place.top, target, { newest: NEWEST }, null), readIntents(place.root));
 		return { text, seen: next };
 	}
 	if (seen.tip === target.tip && seen.memory === memory) return null;

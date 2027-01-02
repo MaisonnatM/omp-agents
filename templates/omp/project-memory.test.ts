@@ -79,12 +79,13 @@ function world() {
 }
 
 function session(id: string, cwd: string, options: { kind?: "main" | "sub"; mode?: string; branch?: Entry[] } = {}) {
+	// The first `before_agent_start` handler sends the brief and the catch-ups; preferences.test.ts drives the others.
 	let hook: Hook | undefined;
 	let tool: Tool | undefined;
 	projectMemory({
 		zod,
 		on(name: string, handler: Hook) {
-			if (name === "before_agent_start") hook = handler;
+			if (name === "before_agent_start") hook ??= handler;
 		},
 		registerTool(registered: Tool) {
 			tool = registered;
