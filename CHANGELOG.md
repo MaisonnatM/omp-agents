@@ -8,6 +8,7 @@ The dashboard shows the same lines in Settings › What's new.
 - The nightly memory tidy-up now also looks for feedback you had to repeat, and proposes a way to make it stick.
 - The dashboard no longer warns you when your Mac is on battery: the line above each conversation, the pop-up, and the notice are gone.
 - Behind the scenes: agents can turn one throwaway file into another from inside a project folder without being stopped.
+- Fixed: new versions of the desktop app are published for download again, after none had come out since November 5.
 
 ## 2027-01-01
 - The dashboard now warns you when your Mac is on battery while a session works, and once more when the battery drops under 30%, so you can plug it in before the agents stop.
