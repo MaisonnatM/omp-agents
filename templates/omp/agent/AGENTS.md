@@ -7,6 +7,11 @@ When an instruction file and the code disagree, follow the code and name each mi
 - This file and everything else under `~/.omp/agent/` load in every repository, so write there only what holds in every repository, with neutral examples.
 - A rule, lesson, word, example, script, or skill about one repository goes in that repository: its project memory (`project_memory`, with `repo` for another repository) for what is personal, its git-ignored `.omp/` for a personal script or skill, its `AGENTS.md` or own skills for what teammates share. When a few repositories need it, put it in each and name the others in its body.
 
+## Feedback said once
+
+- When the user corrects a look, a pattern, or a way of working, they never want to say it again: in the same turn and without asking, save the rule behind it, not the one fix. One that holds in every repository is a line in this file; any other is a `project_memory` fact whose slug starts with `pref-`, which every later session and subagent there gets.
+- Say `Remembered:` and the rule in your reply, or `One-off:` and why when it holds for that one thing only.
+
 ## Git safety
 
 - On `main`, a session that will edit runs `python3 ~/.omp/agent/scripts/worktree-deps.py add ~/code/<repo> <branch> ~/code/<repo>-wt/<topic> <base>` in its first tool batch: it adds the worktree without checkout hooks, clones the main checkout's `node_modules` copy-on-write and installs the rest, in place of a slower post-checkout install. Then name that absolute path in every edit, check, commit and `task` assignment, since subagents start in the main checkout. Commit with eval's `commit.draft(repo="<path>")` and `await` each `d.take(path)`, since an unawaited one selects nothing; never plain `git commit` or `--no-verify`.
