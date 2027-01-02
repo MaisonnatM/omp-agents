@@ -88,7 +88,6 @@ function originOf(notice: Notice): { logo: ReactNode; label: string } {
 		case "rebase-stopped":
 		case "private-deleting":
 		case "set-aside":
-		case "battery":
 		case "sync":
 			return { logo: <IconExclamationCircle className={cn(mark, "text-warning-foreground")} />, label: "omp-agents" };
 		case "project-done":
@@ -114,7 +113,7 @@ const BADGE = "absolute -right-1 -bottom-1 flex size-4 items-center justify-cent
 /** The box every face fills, so the headlines line up whichever face a notice has. */
 const FACE = "relative mt-0.5 flex size-8 shrink-0";
 
-/** A notice's picture: who it comes from with a badge for its source; an update's, a warning's (a stopped session, a routine run that errored, or a Mac on its battery), a finished project's, or a move nobody made's bare icon; or a provider's logo with a warning badge. */
+/** A notice's picture: who it comes from with a badge for its source; an update's, a warning's (a stopped session or a routine run that errored), a finished project's, or a move nobody made's bare icon; or a provider's logo with a warning badge. */
 function Face({ face }: { face: NoticeFace }) {
 	switch (face.kind) {
 		case "update":
