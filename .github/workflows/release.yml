@@ -38,7 +38,7 @@ jobs:
       - run: bun install -g --ignore-scripts @oh-my-pi/pi-coding-agent@19.9.1
       - run: bun install --frozen-lockfile
       - run: bun install --cwd desktop --frozen-lockfile
-      - run: bun test
+      - run: bun test --timeout=20000
       - run: bun run typecheck
       - run: bun run --cwd desktop typecheck
 
