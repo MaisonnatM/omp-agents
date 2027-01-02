@@ -68,9 +68,9 @@ Alt is Option on macOS.
 - **Settings › Keyboard** lists the keyboard shortcuts; press `?` outside a text field to open it, and `?` there goes back to the panes.
   It lists them in sections by category: General, Sessions, Pull requests, Routines, Projects, Sport, and Changes.
   Its first line states the rule for where a key works: chords with Cmd, Alt, or Ctrl work anywhere, even while you type, and single keys and G pairs work outside text fields; a **Composer only** tag marks the keys that work only in the composer.
-  Hovering a button that has a shortcut shows its keys in the button's tooltip: the sidebar's top row and page list, the header's tabs' buttons, the workspace, model, directory, and thinking pickers, **New session**, **Archive session**, the composer's paperclip, Stop, and **Send now** buttons, a queued row's **Send now** and **Edit**, a maximized pane's restore button, the open Sport journal session's ↑, ↓, and **×**, and the Sport demo dialog's **Précédent** and **Suivant**.
+  Hovering a button that has a shortcut shows its keys in the button's tooltip: the sidebar's top row and page icons, the header's tabs' buttons, the workspace, model, directory, and thinking pickers, **New session**, **Archive session**, the composer's paperclip, Stop, and **Send now** buttons, a queued row's **Send now** and **Edit**, a maximized pane's restore button, the open Sport journal session's ↑, ↓, and **×**, and the Sport demo dialog's **Précédent** and **Suivant**.
 - Alt+1 through Alt+9 (Option on macOS) open the first through ninth session of the sidebar's list, in the order it shows them, in the focused pane.
-  The sidebar's page list takes no number keys: each tab keeps its command in the command menu.
+  The sidebar's page icons take no number keys: each page keeps its command in the command menu.
   Off macOS, Ctrl+Shift+F is also the session search's key, which takes it first while the sidebar shows.
   Cmd with N, R, D, Q, P, S, Tab, or 0 is left to the window, whose menu takes Cmd+R, Cmd+Q, and Cmd+0, and Cmd+Shift+W to close it; see [Desktop app](desktop-app.md).
   Single keys and the G pairs work only while no text field has focus, so they never take what you type.
@@ -96,7 +96,7 @@ Alt is Option on macOS.
   **Update dashboard**, listed when the server runs from a git checkout, names the new commits on its branch and runs [Updating omp-agents](updating-omp-agents.md).
   The bar at the bottom names where you are, what Enter does, and **Actions**, which opens the same list as Cmd+K.
   Esc closes the action list, then goes back, then clears what you typed, then closes the menu.
-  Cmd+Alt+↑ and Cmd+Alt+↓ walk the sidebar's list, idle sessions, then running ones, then the ones waiting on subagents, then interrupted ones, then past ones, in the focused pane, skipping the rows that the sidebar's search hides.
+  Cmd+Alt+↑ and Cmd+Alt+↓ walk the sidebar's list from top to bottom, the sessions that need you, then the working ones, then the settled ones, then past ones, in the focused pane, skipping the rows that the sidebar's search hides.
   ↓ and ↑, or J and K, do the same while the panes show and no text field has focus, instead of scrolling the conversation; a page, the changed files, or a focused sidebar row keeps them.
   From a subagent they step from its session's row.
 - Cmd+N opens the **New session** dialog, as **New session** on the empty home and in the command menu does.

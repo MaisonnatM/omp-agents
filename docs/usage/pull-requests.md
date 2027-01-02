@@ -1,7 +1,6 @@
 # Pull requests
 
-- A session lists the pull requests it submitted or worked on as `#<number>` after its title in the sidebar, and on the pull request button in its header.
-  In the sidebar, a session with several shows the first number and `+N` for the rest, for example `#6535 +2`; hover it to read them all, or find each in the row's menu.
+- A session lists the pull requests it submitted or worked on as `#<number>` on the pull request button in its header, and each in its sidebar row's menu.
   Its subagents' pull requests count as its own.
   A submission is the URL a `gh pr create` call printed from bash output, including bash run as a background job.
   Work is one of the session's own tool calls: `gh pr checkout`, `edit`, `comment`, `review`, `merge`, or `ready` with a PR number or URL; a `git push` whose output shows that it updated a PR's head branch; or an omp `pr://` read of a PR that the session's own prompt names in its repository, as `#7049`, `PR 7049`, or `PR#7049`.
@@ -23,16 +22,13 @@
   The ticket step links the issue you named or one that matches the work, and passes without one rather than creating a ticket.
   In the plan step the agent compares up to three ways to build the change and posts the one it chose on the Linear issue, or in the PR body when there is no issue.
   omp writes each step to its session file, and the dashboard reads those entries for running and past sessions.
-- The sidebar's page list switches pages: **Pull requests** and **Sport**, **Sport** with its page's own list in a column at the page's left while it is open.
-  Click a tab or use the left and right arrow keys while a bar tab has focus to switch pages.
-  The sessions live in the workspace list under the page list; click one to leave a page for its pane, and each workspace counts the live sessions that wait on you.
+- The icons at the sidebar's foot switch pages: **Pull requests** and **Sport**, **Sport** with its page's own list in a column at the page's left while it is open.
+  Click a session in the sidebar to leave a page for its pane.
   The command menu's **Go to sessions**, while a page shows, opens the panes, or with none open the selected workspace's live session started last, else its past session saved last.
-  The tabs show their names, and when the sidebar is too narrow for every name, their icons alone, the row only as wide as its tabs; hover an icon for its name.
-  The tabs never spill past the sidebar.
+  Hover an icon for its name; the icons wrap onto a second line when the sidebar is too narrow for them all.
   **Pull requests** opens the Pull requests page, a table of your pull requests, with no list of its own at its left.
-  The tab stays on **Pull requests** while you open sessions from it, until you choose **Sessions**.
+  The tab stays on **Pull requests** while you open sessions from it, until you open another page.
   On the page, a section's **Your move** count stands out in bold.
-  The **Pull requests** tab counts the pull requests that wait on your move, for the workspace that the sidebar's picker shows, and reads GitHub every minute on every page so the count stays current.
   A `#pull-requests` address opens the Pull requests page.
   The pull request list covers the GitHub repository of the workspace that the sidebar's picker shows, or under **All workspaces** every repository that a session ran in, one section per repository.
   A workspace's repository is the one its `origin` remote names.

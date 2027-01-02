@@ -1,9 +1,11 @@
 import { IconMagnifyingGlass } from "central-icons";
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useLayoutEffect } from "react";
+import type { Project } from "../../src/shared/projects";
 import type { View } from "../../src/shared/sessions";
 import { Button } from "@/components/ui/button";
 import { SidebarContent } from "@/components/ui/sidebar";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
+import { useRegionHeight } from "@/hooks/use-region-height";
 import { activityControl } from "../activity";
 import type { DashboardState } from "../dashboard-state";
 import type { Page, SettingsRoute, SidebarTab } from "../routing";
@@ -15,6 +17,7 @@ import { AppMark } from "./app-mark";
 import { useDashboardStatus } from "./dashboard-context";
 import { Roster } from "./roster";
 import { SidebarNav } from "./sidebar-nav";
+import { SidebarSearchLine } from "./sidebar-search-line";
 import { SidebarUsage } from "./sidebar-usage";
 
 const NO_VIEWS: View[] = [];
@@ -22,36 +25,35 @@ const NO_VIEWS: View[] = [];
 interface AppSidebarProps {
 	scope: WorkspaceScope;
 	sessions: SessionLists;
+	/** The open projects of the selected workspace. */
+	projects: readonly Project[];
 	page: Page | null;
 	/** The panes on screen. */
 	panes: View[];
-	/** The row of the page list the page on screen selects. */
+	/** The page icon the page on screen selects. */
 	row: NavRow | null;
 	onTab: (tab: SidebarTab | "sessions") => void;
 	/** The shown tabs, in the user's order. */
 	tabs: readonly SidebarTab[];
-	/** The open page's own list, shown beneath its row while the sidebar floats, as on a phone; otherwise the page holds it. */
+	/** The open page's own list, shown above the page icons while the sidebar floats, as on a phone; otherwise the page holds it. */
 	list: ReactNode;
 	settings: SettingsRoute;
 	unreadNotices: number;
-	/** How many items the Inbox lists, for its row's count. */
+	/** How many items the Inbox lists, for its icon's dot. */
 	inboxCount: number;
 	usage: DashboardState["usage"];
 	onPickWorkspace: (cwd: string | null) => void;
-	/** The sessions routine runs started, which the roster lists in their own section. */
-	routineSessionIds: ReadonlySet<string>;
-	/** The sessions repair actions started, which the roster lists under **Repairs** until they need you. */
-	repairSessionIds: ReadonlySet<string>;
 	onSearch: () => void;
 }
 
 /**
- * The left sidebar: the app's row with the command menu, the page list, the roster, and the plan quota at its foot.
+ * The left sidebar: the app's row with the command menu, the search line, the roster, and at its foot the page icons and the plan quota.
  * The nodes it hands down are memoized, so a roster message that changes nothing the sidebar shows leaves it alone.
  */
 export const AppSidebar = memo(function AppSidebar({
 	scope: { workspaces, visible },
-	sessions: { lists, projects, groups, machines, query, setQuery },
+	sessions: { sections, machines, query, setQuery },
+	projects,
 	page,
 	panes,
 	row,
@@ -63,11 +65,14 @@ export const AppSidebar = memo(function AppSidebar({
 	inboxCount,
 	usage,
 	onPickWorkspace,
-	routineSessionIds,
-	repairSessionIds,
 	onSearch,
 }: AppSidebarProps) {
 	const { connected } = useDashboardStatus();
+	const [footRef, footHeight] = useRegionHeight();
+	// The toasts sit outside the sidebar's tree, and on a phone show above its foot.
+	useLayoutEffect(() => {
+		document.documentElement.style.setProperty("--sidebar-foot-height", `${footHeight ?? 0}px`);
+	}, [footHeight]);
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<div className="flex h-(--window-header-height) shrink-0 items-center justify-end pr-2 select-none [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
@@ -85,33 +90,14 @@ export const AppSidebar = memo(function AppSidebar({
 				</Tooltip>
 			</div>
 			{!connected && <p className="mx-3 mb-1 rounded-md bg-destructive/10 px-3 py-1.5 text-xs text-destructive-foreground">Lost the dashboard server. Retrying…</p>}
-			<SidebarNav
-				tabs={tabs}
-				current={row}
-				counts={{ inbox: { count: inboxCount, says: count => (count === 1 ? "1 needs you" : `${count} need you`) } }}
-				list={list}
-				onTab={onTab}
-				settingsRoute={settings}
-				unreadNotices={unreadNotices}
-			/>
+			<SidebarSearchLine workspaces={workspaces} hosts={visible.hosts} machines={machines} onPick={onPickWorkspace} query={query} onQuery={setQuery} />
 			<SidebarContent>
-				<Roster
-					workspaces={workspaces}
-					hosts={visible.hosts}
-					lists={lists}
-					projects={projects}
-					groups={groups}
-					machines={machines}
-					query={query}
-					onQuery={setQuery}
-					open={page ? NO_VIEWS : panes}
-					projectOpen={page?.kind === "projects" ? page : null}
-					onPickWorkspace={onPickWorkspace}
-					routineSessionIds={routineSessionIds}
-					repairSessionIds={repairSessionIds}
-				/>
+				<Roster sections={sections} projects={projects} machines={machines} query={query} open={page ? NO_VIEWS : panes} projectOpen={page?.kind === "projects" ? page : null} />
 			</SidebarContent>
-			<SidebarUsage usage={usage} />
+			<div ref={footRef} className="shrink-0">
+				<SidebarNav tabs={tabs} current={row} inboxCount={inboxCount} list={list} onTab={onTab} settingsRoute={settings} unreadNotices={unreadNotices} />
+				<SidebarUsage usage={usage} />
+			</div>
 		</div>
 	);
 });

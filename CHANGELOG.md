@@ -4,6 +4,9 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2027-01-02
+- The sidebar now sorts sessions by what they need: the ones waiting on you come first, each with its question or its result, then the ones working, then the ones you have read.
+- Sessions on your other computers now sit in the same list as the ones on this computer, and the sidebar's search finds them too.
+- The sidebar's pages are now a row of icons at its foot, and a filter button beside the search picks the workspace.
 - Feedback you give an agent once about a look, a pattern, or a way of working is now saved for that project, and every later session and helper agent there follows it, even in very long sessions.
 - The nightly memory tidy-up now also looks for feedback you had to repeat, and proposes a way to make it stick.
 - The dashboard no longer warns you when your Mac is on battery: the line above each conversation, the pop-up, and the notice are gone.

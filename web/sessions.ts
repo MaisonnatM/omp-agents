@@ -1,10 +1,9 @@
 /** What the roster and past-session lists say about where sessions ran, and what they work on. */
-import type { Project } from "../src/shared/projects";
-import { awaitsCi, awaitsScheduled, awaitsSubagents, newestPastFirst, type PastSession, type RosterHost, type RowMachine, type View, type WorkItem, worksOn } from "../src/shared/sessions";
-import { inAppData, inOrder, inTempDir, type Workspace } from "../src/shared/workspaces";
+import { awaitsCi, awaitsScheduled, awaitsSubagents, type EndCause, newestPastFirst, type PastSession, type RosterHost, type RowMachine, stopOf, type View, type WorkItem, worksOn } from "../src/shared/sessions";
+import { inAppData, inOrder, inTempDir, type Workspace, workspaceName } from "../src/shared/workspaces";
 import type { MachineView } from "../src/shared/machines";
 import { everyWord } from "../src/shared/every-word";
-import { needsYou } from "./attention";
+import { needsYou, rowStatusOf } from "./attention";
 
 /** A working directory outside the temp directories, and not one Settings → Workspaces hid. */
 export function discoverableCwd(cwd: string, hidden: ReadonlySet<string>): boolean {
@@ -123,31 +122,6 @@ export function machineGroups(remote: readonly RosterHost[], views: readonly Mac
 	return [...machines.values()].map(group => ({ ...group, hosts: group.hosts.toSorted(newestFirst) }));
 }
 
-/** One open project of a paired machine, read from that machine, over its live sessions there. */
-export interface MachineProject {
-	project: Project;
-	hosts: RosterHost[];
-}
-
-/** `rows` of `project`'s sessions with its Pilot's first. */
-function pilotFirst<T extends { sessionId: string }>(project: Project, rows: T[]): T[] {
-	const pilot = rows.findIndex(row => row.sessionId === project.pilot?.sessionId);
-	return pilot <= 0 ? rows : [rows[pilot]!, ...rows.slice(0, pilot), ...rows.slice(pilot + 1)];
-}
-
-/** A machine's live sessions `hosts` under its open `projects`, in the projects' order and each project's Pilot first, and the sessions in none of them. */
-export function machineProjects(hosts: readonly RosterHost[], projects: readonly Project[]): { projects: MachineProject[]; rest: RosterHost[] } {
-	const groups = projects.filter(project => project.archivedAt === undefined).map((project): MachineProject => ({ project, hosts: [] }));
-	const bySession = new Map(groups.flatMap(group => group.project.sessionIds.map(id => [id, group] as const)));
-	const rest = hosts.filter(host => {
-		const group = bySession.get(host.sessionId);
-		group?.hosts.push(host);
-		return !group;
-	});
-	for (const group of groups) group.hosts = pilotFirst(group.project, group.hosts);
-	return { projects: groups, rest };
-}
-
 /** The sessions tab's lists, each only from `workspace` when one is selected. */
 export interface SidebarSessions {
 	/** Live sessions whose turn runs, or that wait on a question. */
@@ -157,16 +131,16 @@ export interface SidebarSessions {
 	/** Live sessions that wait on work under way: subagents that still run while the main agent's turn has ended or only waits on them, or a scheduled check; those waiting on CI come last. */
 	awaitingWork: RosterHost[];
 	interrupted: PastSession[];
-	/** Discarded sessions: idle ones whose omp stopped to free memory, which stay in their workspace and resume once opened. */
+	/** Discarded sessions: idle ones whose omp stopped to free memory, which stay under Settled and resume once opened. */
 	discarded: PastSession[];
 	ended: PastSession[];
 }
 
-/** The sessions tab lists a live session can land in, in the order the sidebar shows them. */
+/** The sessions tab lists a live session can land in. */
 const LIVE_LISTS = ["idle", "running", "awaitingWork"] as const satisfies readonly (keyof SidebarSessions)[];
 type LiveList = (typeof LIVE_LISTS)[number];
 
-/** Every live session `lists` holds, in the sidebar's order. */
+/** Every live session `lists` holds. */
 const liveHosts = (lists: Pick<SidebarSessions, LiveList>): RosterHost[] => LIVE_LISTS.flatMap(list => lists[list]);
 
 /** Live session `instanceId`'s row: this computer's own, else a paired machine's, which a pane opens through this computer. */
@@ -203,13 +177,18 @@ export function sidebarSessions(hosts: RosterHost[], past: PastSession[], worksp
 	};
 }
 
-/** `lists` with only the rows whose title or directory holds every word of `query`, ignoring case, or whose conversation does: the sessions `said` names. */
+/** The live sessions of `hosts` whose title or directory holds every word of `query`, ignoring case, or whose conversation does: the ones `said` names. */
+export function searchHosts(hosts: RosterHost[], query: string, said: ReadonlySet<string>): RosterHost[] {
+	const holds = everyWord(query);
+	return hosts.filter(host => said.has(host.sessionId) || holds(`${host.sessionName ?? ""}\n${host.cwdDisplay}`));
+}
+
+/** `lists` with only the rows a search for `query` keeps, as {@link searchHosts} does for live ones. */
 export function searchSessions(lists: SidebarSessions, query: string, said: ReadonlySet<string>): SidebarSessions {
 	if (!query.trim()) return lists;
 	const holds = everyWord(query);
-	const matches = (sessionId: string, title: string | null, cwdDisplay: string): boolean => said.has(sessionId) || holds(`${title ?? ""}\n${cwdDisplay}`);
-	const hosts = (rows: RosterHost[]): RosterHost[] => rows.filter(host => matches(host.sessionId, host.sessionName, host.cwdDisplay));
-	const past = (rows: PastSession[]): PastSession[] => rows.filter(session => matches(session.sessionId, session.title, session.cwdDisplay));
+	const hosts = (rows: RosterHost[]): RosterHost[] => searchHosts(rows, query, said);
+	const past = (rows: PastSession[]): PastSession[] => rows.filter(session => said.has(session.sessionId) || holds(`${session.title ?? ""}\n${session.cwdDisplay}`));
 	return {
 		running: hosts(lists.running),
 		idle: hosts(lists.idle),
@@ -232,130 +211,81 @@ export function latestSession(lists: SidebarSessions): View | null {
 	return saved ? { kind: "past", sessionId: saved.sessionId } : null;
 }
 
-/** One workspace of the roster: its live sessions, newest started first, and its discarded ones. Interrupted sessions show in no folder. */
-export interface WorkspaceGroup {
-	workspace: Workspace;
-	hosts: RosterHost[];
-	/** Its discarded sessions, newest saved first, which show under its live ones. */
+/** The paired machines' sessions `remote` that show under the picked `workspace`: those in a workspace of the same name, since each computer keeps its own directories. */
+export function remoteInWorkspace(remote: readonly RosterHost[], workspace: Workspace | null): RosterHost[] {
+	if (workspace === null) return [...remote];
+	const name = workspaceName(workspace.cwdDisplay);
+	return remote.filter(host => workspaceName(workspaceOf(host).cwdDisplay) === name);
+}
+
+/** The roster's sections, in the sidebar's order. Live sessions go newest started first in each, past ones newest saved first. */
+export interface RosterSections {
+	/** Live sessions that ask you something or finished a turn you have not read. */
+	needsYou: RosterHost[];
+	/** Live sessions whose turn runs, or that wait on their subagents, a scheduled send, or checks. */
+	working: RosterHost[];
+	/** Live sessions you have read and nothing runs in. */
+	settled: RosterHost[];
+	/** Discarded sessions, which show under the settled ones. */
+	discarded: PastSession[];
+	/** Repair actions' live sessions that need nothing from you. */
+	repairs: RosterHost[];
+	/** Repair actions' stopped sessions that still wait on your review. */
+	repairsPast: PastSession[];
+	/** Routine runs' stopped sessions that still wait on your review. */
+	routines: PastSession[];
+	/** The other interrupted and ended sessions. */
 	past: PastSession[];
 }
 
+/** Whether a routine's or repair's session ended with nothing left to review: it found nothing and ended itself, you archived it, its work merged, or its project's Pilot ended it. */
+const REVIEWED_ENDS: Record<EndCause, boolean> = { self: true, user: true, merge: true, pilot: true, idle: false, memory: false, discard: false };
+
 /**
- * The roster's workspaces, each with the live sessions `lists` holds in it: one per workspace of `workspaces`, then one
- * per other workspace a session runs in. Those with a session come first, then the rest, each in `workspaces` order, so
- * opening a session never moves a workspace. A folder's rows go by start time, newest first, never by status, so a turn
- * that starts or ends leaves its row, and the ⌥1–9 and j/k targets, in place.
+ * The sessions of `lists` and the paired machines' `remote` ones by what they need. A routine's live session shows once
+ * it stops for you or waits on a scheduled check, and a repair's sits under `repairs` until it stops for you.
  */
-export function workspaceGroups(lists: SidebarSessions, workspaces: readonly Workspace[]): WorkspaceGroup[] {
-	const groups = new Map<string, WorkspaceGroup>();
-	for (const workspace of workspaces) groups.set(workspace.cwd, { workspace, hosts: [], past: [] });
-	const groupOf = (row: RosterHost | PastSession): WorkspaceGroup => {
-		const workspace = workspaceOf(row);
-		let group = groups.get(workspace.cwd);
-		if (!group) {
-			group = { workspace, hosts: [], past: [] };
-			groups.set(workspace.cwd, group);
+export function rosterSections(lists: SidebarSessions, remote: readonly RosterHost[], routineIds: ReadonlySet<string>, repairIds: ReadonlySet<string>): RosterSections {
+	const sections: RosterSections = { needsYou: [], working: [], settled: [], discarded: lists.discarded.toSorted(newestPastFirst), repairs: [], repairsPast: [], routines: [], past: [] };
+	for (const host of [...liveHosts(lists), ...remote].toSorted(newestFirst)) {
+		const stopped = stopOf(host) !== null;
+		if (repairIds.has(host.sessionId) && !stopped) sections.repairs.push(host);
+		else if (!routineIds.has(host.sessionId) || stopped || awaitsScheduled(host)) sections[liveSection(host)].push(host);
+	}
+	for (const session of [...lists.interrupted, ...lists.ended].toSorted(newestPastFirst)) {
+		const own = routineIds.has(session.sessionId) ? sections.routines : repairIds.has(session.sessionId) ? sections.repairsPast : null;
+		if (!own) sections.past.push(session);
+		else if (!(session.ended && REVIEWED_ENDS[session.ended])) own.push(session);
+	}
+	return sections;
+}
+
+function liveSection(host: RosterHost): "needsYou" | "working" | "settled" {
+	const status = rowStatusOf(host);
+	switch (status) {
+		case "needs-input":
+		case "unread":
+			return "needsYou";
+		case "working":
+		case "awaiting-subagents":
+		case "awaiting-scheduled":
+			return "working";
+		case "read":
+		case "unknown":
+			return "settled";
+		default: {
+			const unhandled: never = status;
+			return unhandled;
 		}
-		return group;
-	};
-	for (const host of liveHosts(lists).toSorted(newestFirst)) groupOf(host).hosts.push(host);
-	for (const session of lists.discarded.toSorted(newestPastFirst)) groupOf(session).past.push(session);
-	const all = [...groups.values()];
-	const busy = (group: WorkspaceGroup): boolean => group.hosts.length + group.past.length > 0;
-	return [...all.filter(busy), ...all.filter(group => !busy(group))];
+	}
 }
 
-/** A workspace the roster shows: its group, and how many session rows it holds. */
-export interface RosterFolder {
-	group: WorkspaceGroup;
-	rows: number;
-}
-
-export interface RosterFolders {
-	shown: RosterFolder[];
-	/** How many matching folders stay behind "N more workspaces". */
-	more: number;
-	/** More folders match than `limit`, so the full list can fold back to fewer. */
-	foldable: boolean;
-}
-
-/**
- * The roster's folders in `groups` order. At most `limit` folders show, or as many as hold a live
- * session, unless `all`. Ended sessions stay in Past, never in a folder. `filtering` drops the folders a search leaves empty.
- */
-export function rosterFolders(groups: readonly WorkspaceGroup[], { limit, all, filtering }: { limit: number; all: boolean; filtering: boolean }): RosterFolders {
-	const folders = groups.map((group): RosterFolder => ({ group, rows: group.hosts.length + group.past.length }));
-	const matching = filtering ? folders.filter(folder => folder.rows > 0) : folders;
-	const busy = matching.filter(folder => folder.rows > 0).length;
-	const shown = all ? matching : matching.slice(0, Math.max(limit, busy));
-	return { shown, more: matching.length - shown.length, foldable: matching.length > limit };
-}
-
-/** One project of the roster: its sessions the sidebar lists, wherever they ran. */
-export interface ProjectGroup {
-	project: Project;
-	/** Its live sessions, newest started first. */
-	hosts: RosterHost[];
-	/** Its interrupted sessions, then its discarded ones, then its Pilot's stopped one. */
-	past: PastSession[];
-}
-
-/**
- * The roster's projects, one per project of `projects` in its order, each with the live and interrupted sessions
- * of `lists` in it, and `lists` without them, so a session in a project leaves its workspace's folder. Ended
- * sessions stay in Past.
- */
-export function projectGroups(lists: SidebarSessions, projects: readonly Project[]): { groups: ProjectGroup[]; rest: SidebarSessions } {
-	const groups = projects.map((project): ProjectGroup => ({ project, hosts: [], past: [] }));
-	const bySession = new Map(groups.flatMap(group => group.project.sessionIds.map(id => [id, group] as const)));
-	if (bySession.size === 0) return { groups, rest: lists };
-	const byPilot = new Map(groups.flatMap(group => (group.project.pilot ? [[group.project.pilot.sessionId, group] as const] : [])));
-	const take = <Row extends RosterHost | PastSession>(rows: Row[], into: (group: ProjectGroup) => Row[]): Row[] =>
-		rows.filter(row => {
-			const group = bySession.get(row.sessionId);
-			if (group) into(group).push(row);
-			return !group;
-		});
-	const hosts = (group: ProjectGroup) => group.hosts;
-	const past = (group: ProjectGroup) => group.past;
-	const rest = {
-		idle: take(lists.idle, hosts),
-		running: take(lists.running, hosts),
-		awaitingWork: take(lists.awaitingWork, hosts),
-		interrupted: take(lists.interrupted, past),
-		discarded: take(lists.discarded, past),
-		// A Pilot the dashboard stopped while it idled stays in charge, so its row stays in its project.
-		ended: lists.ended.filter(row => {
-			const group = byPilot.get(row.sessionId);
-			group?.past.push(row);
-			return !group;
-		}),
-	};
-	// A project's rows go by start time, as a workspace's do, so a status change leaves them in place.
-	for (const group of groups) group.hosts.sort(newestFirst);
-	return { groups, rest };
-}
-
-/** A project's rows in the sidebar's order: its Pilot's first, live or past, then its live rows, then its past ones. */
-export function projectRows({ project, hosts, past }: ProjectGroup): (RosterHost | PastSession)[] {
-	return pilotFirst(project, [...hosts, ...past]);
-}
-
-/** The rows Past lists: the interrupted and ended sessions of `lists`, newest first. */
-export const pastRows = (lists: SidebarSessions): PastSession[] => [...lists.interrupted, ...lists.ended].toSorted(newestPastFirst);
-
-/** A session a folder or the Inbox lists until **Move to past**, or **Done** in the Inbox, sends it to Past: interrupted, discarded, or stopped while idle with a request. */
+/** A session the roster or the Inbox lists until **Move to past**, or **Done** in the Inbox, sends it to Past: interrupted, discarded, or stopped while idle with a request. */
 export const movableToPast = (session: PastSession): boolean => session.interrupted || session.ended === "discard" || Boolean(session.request);
 
-/** Every row of the sessions tab in its order, which the previous and next session keys walk: each project's, then each workspace's, then the root Waiting section's, then Past's. */
-export function listedViews(lists: SidebarSessions, projects: readonly ProjectGroup[], groups: readonly WorkspaceGroup[]): View[] {
-	const view = (row: RosterHost | PastSession): View => ("instanceId" in row ? { kind: "live", instanceId: row.instanceId, agentId: null } : { kind: "past", sessionId: row.sessionId });
-	const live = (hosts: RosterHost[]): View[] => hosts.map(view);
-	const saved = (sessions: PastSession[]): View[] => sessions.map(view);
-	return [
-		...projects.flatMap(group => projectRows(group).map(view)),
-		...groups.flatMap(group => [...live(group.hosts.filter(host => !awaitsScheduled(host))), ...saved(group.past)]),
-		...groups.flatMap(group => live(group.hosts.filter(awaitsScheduled))),
-		...saved(pastRows(lists)),
-	];
+/** Every row of the roster in its order, which ⌥1–9 and the previous and next session keys walk. */
+export function listedViews({ needsYou, working, settled, discarded, repairs, repairsPast, routines, past }: RosterSections): View[] {
+	return [...needsYou, ...working, ...settled, ...discarded, ...repairs, ...repairsPast, ...routines, ...past].map(
+		(row): View => ("instanceId" in row ? { kind: "live", instanceId: row.instanceId, agentId: null } : { kind: "past", sessionId: row.sessionId }),
+	);
 }

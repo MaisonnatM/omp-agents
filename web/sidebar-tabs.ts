@@ -1,4 +1,4 @@
-/** The sidebar's page list as the user arranged it in Settings › Preferences: the tabs' order, and which ones it leaves out. */
+/** The sidebar's page icons as the user arranged it in Settings › Preferences: the tabs' order, and which ones it leaves out. */
 import { useEffect, useMemo } from "react";
 import { isObject } from "../src/json";
 import { useModulesOff } from "./modules-off";
@@ -11,7 +11,7 @@ SIDEBAR_TABS satisfies readonly { value: ShortcutId }[];
 
 const KEY = "omp-agents.sidebar-tabs";
 
-/** The user's sidebar tabs: every tab once, in the order the sidebar's page list shows them, and whether the user hid it. */
+/** The user's sidebar tabs: every tab once, in the order the sidebar's page icons show them, and whether the user hid it. */
 export type TabLayout = readonly { tab: SidebarTab; hidden: boolean }[];
 
 export const DEFAULT_TAB_LAYOUT: TabLayout = SIDEBAR_TABS.map(({ value }) => ({ tab: value, hidden: false }));
@@ -22,11 +22,11 @@ export const TAB_ROWS = Object.fromEntries(SIDEBAR_TABS.map(row => [row.value, r
 /** Whether a page kind is a sidebar tab's, with a row in {@link TAB_ROWS}. */
 export const isSidebarTab = (kind: string): kind is SidebarTab => kind in TAB_ROWS;
 
-/** A row of the sidebar's page list: a tab's page, Notifications, or Settings. */
+/** An icon of the sidebar's foot: a tab's page, Notifications, or Settings. */
 export type NavRow = SidebarTab | "notifications" | "settings";
 
 /**
- * The row of the page list that `page` selects: the panes, the empty home, a page with no row, and a page whose tab is
+ * The page icon that `page` selects: the panes, the empty home, a page with no row, and a page whose tab is
  * absent, its module turned off, select none.
  * A page whose tab the user hid in Preferences still selects it, so while its list nests in the sidebar it shows after the last row.
  */
@@ -76,7 +76,7 @@ export function moveTab(layout: TabLayout, tab: SidebarTab, by: -1 | 1): TabLayo
 /** `layout` with `tab` hidden or shown. */
 export const hideTab = (layout: TabLayout, tab: SidebarTab, hidden: boolean): TabLayout => layout.map(entry => (entry.tab === tab ? { tab, hidden } : entry));
 
-/** The tabs with no row in the page list or in Settings › Preferences: the sidebar's workspace folders already list the projects, and each starts a new one. */
+/** The tabs with no page icon and no row in Settings › Preferences: the sidebar's Projects section already lists the projects and starts new ones. */
 export const ROWLESS_TABS: ReadonlySet<SidebarTab> = new Set<SidebarTab>(["projects"]);
 
 /** The tabs shown, in order: those the user did not hide, less the `absent` ones, whose module is turned off, and the {@link ROWLESS_TABS}. */

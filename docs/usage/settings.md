@@ -1,7 +1,7 @@
 # Settings
 
-- The sidebar's **Settings** row opens **Settings**; Cmd+, does the same, and pressing it again returns to the panes.
-  While Settings is open the sidebar lists its sections under its **Settings** row; select another row, such as **Sessions**, to leave.
+- The **Settings** icon at the sidebar's foot opens **Settings**; Cmd+, does the same, and pressing it again returns to the panes.
+  While Settings is open its sections list at the page's left, or on a phone above the sidebar's icons; pick another page or a session to leave.
   The cursor starts in **Search settings**, and `/` puts it back there; it filters the sections by name or keyword, the arrow keys move the highlighted match, and Enter opens it.
   It lists twenty-five sections in four groups.
   **General** holds **Preferences**, **Keyboard**, **Modules**, **Workspaces**, **Sync**, **Phone access**, **SSH access**, **Machines**, **Storage**, and **What's new**; **This workspace** holds **Models**, **Agents**, **omp settings**, **omp memory**, **Files**, **Extensions**, **Workflows**, **Decisions**, and **Worktrees**; **Connections** holds **Providers**, **Integrations**, **MCP servers**, and **Source control**; and **Usage**, last, holds **Analytics**, **Activity**, and **Resources**.
@@ -144,7 +144,7 @@
   **Background**: the animated scene behind the **New session** dialog's composer, such as **Retro grid** or **Aurora**; saved in this browser.
   **Transcript**: **Show tool calls** and **Show thinking** are the same choices as their shortcuts.
   **Sidebar tabs** lists the sidebar tabs in the order they show, each with a switch that shows or hides it, and buttons that move it up or down.
-  A hidden tab only leaves the sidebar's page list: its page, its command in the command menu, its G pair, and links to it still work.
+  A hidden tab only leaves the sidebar's page icons: its page, its command in the command menu, its G pair, and links to it still work.
   A module turned off in **Modules** leaves the list, since **Modules** is its switch, and its tab comes back once it is turned on there.
   Putting every tab back in its default order and shown forgets the choice, so the sidebar follows the default again.
   **Notifications** turns the [session notifications](notifications.md#session-notifications) on or off, picks whether finished turns notify too, and picks their sound and whether it plays while the window is focused.

@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
-import type { Project } from "../src/shared/projects";
 import type { ThreadLink } from "../src/shared/threads";
-import { latestSession, listedViews, type MachineGroup, machineGroups, type ProjectGroup, projectGroups, searchSessions, type SidebarSessions, sidebarSessions, waitingCount, type WorkspaceGroup, workspaceGroups } from "./sessions";
+import { latestSession, listedViews, type MachineGroup, machineGroups, remoteInWorkspace, type RosterSections, rosterSections, searchHosts, searchSessions, sidebarSessions, waitingCount } from "./sessions";
 import { machinesStore, useConversationHits } from "./reads";
 import { isPhonePage } from "./api";
 import type { MachineView } from "../src/shared/machines";
@@ -14,37 +13,34 @@ export interface SessionLists {
 	/** What the search field holds. */
 	query: string;
 	setQuery: (query: string) => void;
-	/** The selected workspace's sessions that match `query`, less those in a project, which `projects` holds. */
-	lists: SidebarSessions;
-	/** The open projects, each with its sessions the sidebar lists, as the roster groups them. */
-	projects: ProjectGroup[];
-	/** The live sessions of `lists` by workspace, as the roster groups them. */
-	groups: WorkspaceGroup[];
-	/** The views of `lists`, in the order the sidebar shows them. */
+	/** The selected workspace's sessions that match `query`, paired machines' included, by what they need. */
+	sections: RosterSections;
+	/** The views of `sections`, in the order the sidebar shows them. */
 	listed: View[];
 	/** Live sessions in the selected workspace that wait on your move. */
 	waiting: number;
 	/** The session the Sessions tab opens when no pane shows one, from the selected workspace's rows before the search; `null` for none. */
 	latest: View | null;
-	/** The paired machines' sessions, each machine's under its name, apart from this computer's workspaces. */
+	/** The paired machines, each with its live sessions. */
 	machines: MachineGroup[];
 }
 
 const NO_MACHINES: readonly MachineView[] = [];
 
 /**
- * The sidebar's session lists for the selected workspace, or every workspace, and its search, with the sessions of the
- * open `projects` in their project's group. A thread lists under the
- * reply it started on rather than as a row, unless its parent session is not listed. `remoteHosts`, the paired
- * machines' sessions, list apart in one group per machine. The sessions `inInbox` names, stopped ones whose request
- * waits in the Inbox, list there alone, but a search still finds them.
+ * The sidebar's sessions for the selected workspace, or every workspace, and its search, sorted by what they need with
+ * `remoteHosts`, the paired machines' sessions. A thread lists under the reply it started on rather than as a row,
+ * unless its parent session is not listed. The sessions `inInbox` names, stopped ones whose request waits in the Inbox,
+ * list there alone, but a search still finds them. `routineIds` and `repairIds` name the sessions routine runs and
+ * repair actions started.
  */
 export function useSessionLists(
 	{ visible, workspace, workspaces }: Pick<WorkspaceScope, "visible" | "workspace" | "workspaces">,
 	remoteHosts: readonly RosterHost[],
-	openProjects: readonly Project[],
 	threads: readonly ThreadLink[],
 	inInbox: ReadonlySet<string>,
+	routineIds: ReadonlySet<string>,
+	repairIds: ReadonlySet<string>,
 ): SessionLists {
 	const [query, setQuery] = useState("");
 	const rows = useMemo(() => withoutThreads(visible.hosts, visible.past, threads), [visible, threads]);
@@ -54,14 +50,16 @@ export function useSessionLists(
 	const hits = useConversationHits(query.trim());
 	const said = useMemo<ReadonlySet<string>>(() => new Set(hits.map(hit => hit.sessionId)), [hits]);
 	const searched = useMemo(() => searchSessions(workspaceLists, query, said), [workspaceLists, query, said]);
-	const { groups: projects, rest: lists } = useMemo(() => projectGroups(searched, openProjects), [searched, openProjects]);
-	const shownWorkspaces = useMemo(() => (workspace === null ? workspaces : workspaces.filter(({ cwd }) => cwd === workspace)), [workspace, workspaces]);
-	const groups = useMemo(() => workspaceGroups(lists, shownWorkspaces), [lists, shownWorkspaces]);
-	const listed = useMemo(() => listedViews(lists, projects, groups), [lists, projects, groups]);
+	const remote = useMemo(() => {
+		const inWorkspace = remoteInWorkspace(remoteHosts, workspaces.find(({ cwd }) => cwd === workspace) ?? null);
+		return searching ? searchHosts(inWorkspace, query, said) : inWorkspace;
+	}, [remoteHosts, workspaces, workspace, searching, query, said]);
+	const sections = useMemo(() => rosterSections(searched, remote, routineIds, repairIds), [searched, remote, routineIds, repairIds]);
+	const listed = useMemo(() => listedViews(sections), [sections]);
 	const waiting = useMemo(() => waitingCount(workspaceLists), [workspaceLists]);
 	const latest = useMemo(() => latestSession(workspaceLists), [workspaceLists]);
 	// Settings › Machines' list, which only the main token reads, adds each machine on another build that lists no sessions.
 	const machineViews = machinesStore.usePolling(null, !isPhonePage()).read?.data ?? NO_MACHINES;
 	const machines = useMemo(() => machineGroups(remoteHosts, machineViews), [remoteHosts, machineViews]);
-	return useMemo(() => ({ query, setQuery, lists, projects, groups, listed, waiting, latest, machines }), [query, lists, projects, groups, listed, waiting, latest, machines]);
+	return useMemo(() => ({ query, setQuery, sections, listed, waiting, latest, machines }), [query, sections, listed, waiting, latest, machines]);
 }

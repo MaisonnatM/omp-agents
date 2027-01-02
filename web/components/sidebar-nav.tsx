@@ -1,152 +1,143 @@
-/** The left sidebar's page list: the Inbox with its count first, Notifications with its unread count, each other shown core tab's page with its count, the Modules row whose popover lists the modules' tabs, and Settings; while the sidebar floats, the page on screen holds its own list beneath its row. */
+/** The left sidebar's pages, as a row of icons at its foot: the Inbox first, Notifications, each other shown core tab, Modules, whose popover lists the modules' tabs, and Settings; while the sidebar floats, the page on screen holds its own list above them. */
 import { IconBlocks } from "central-icons";
-import { Fragment, type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { SidebarGroup, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuNested } from "@/components/ui/sidebar";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Tooltip } from "@/components/ui/tooltip";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
+import type { IconComponent } from "@/lib/icon-context";
+import { cn } from "@/lib/utils";
 import { isWebModuleId } from "../modules";
 import { PAGE_ICON } from "../page-icons";
 import { hashForNotifications, hashForPage, type SettingsRoute, type SidebarTab } from "../routing";
 import { shortcutLabels } from "../shortcuts";
 import { type NavRow, TAB_ROWS } from "../sidebar-tabs";
-import { usePhoneWidth } from "../use-phone-width";
-import { CountPill } from "./count-pill";
-
-/** A row's count and how its accessible name says it. */
-export interface NavCount {
-	count: number;
-	says: (count: number) => string;
-}
 
 interface SidebarNavProps {
 	/** The shown tabs, in the user's order. */
 	tabs: readonly SidebarTab[];
-	/** The row of the page on screen; the panes are the Sessions page; `null` for a page with no row. */
+	/** The icon of the page on screen; the panes are the Sessions page; `null` for a page with no icon. */
 	current: NavRow | null;
-	/** The count after a row's label, for the rows that have one. */
-	counts: Partial<Record<SidebarTab, NavCount>>;
-	/** The current row's own list, shown beneath it, or after the last row for a tab the user hid; `null` for none, as when the page holds its list itself. */
+	/** How many items the Inbox lists. */
+	inboxCount: number;
+	/** The current page's own list, shown above the icons; `null` for none, as when the page holds its list itself. */
 	list: ReactNode;
 	onTab: (tab: SidebarTab) => void;
-	/** The settings section and workspace the Settings row opens. */
+	/** The settings section and workspace the Settings icon opens. */
 	settingsRoute: SettingsRoute;
-	/** How many notices are unread, after the Notifications row's label. */
+	/** How many notices are unread. */
 	unreadNotices: number;
 }
 
-export function SidebarNav({ tabs, current, counts, list, onTab, settingsRoute, unreadNotices }: SidebarNavProps) {
-	const sub = list !== null && (
-		<SidebarMenuNested>
-			<ScrollArea className="ml-[15px] border-l border-border" viewportClassName="scroll-fade max-h-[30svh] pl-1">
-				{list}
-			</ScrollArea>
-		</SidebarMenuNested>
+const iconClass = (active: boolean): string =>
+	cn(
+		"relative flex size-8 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11",
+		active && "bg-foreground/[0.07] text-foreground",
 	);
-	const tabRow = (tab: SidebarTab) => {
-		const { label, icon } = TAB_ROWS[tab];
-		const counted = counts[tab];
-		const badge = counted && counted.count > 0 ? counted : undefined;
-		return (
-			<Fragment key={tab}>
-				<SidebarMenuItem>
-					<Tooltip content={label} shortcut={shortcutLabels(tab)} side="right">
-						<SidebarMenuButton size="short" icon={icon} isActive={current === tab} aria-label={badge ? `${label}, ${badge.says(badge.count)}` : undefined} onClick={() => onTab(tab)}>
-							{label}
-						</SidebarMenuButton>
-					</Tooltip>
-					{badge && (
-						<SidebarMenuBadge aria-hidden>
-							<CountPill count={badge.count} />
-						</SidebarMenuBadge>
-					)}
-				</SidebarMenuItem>
-				{current === tab && sub}
-			</Fragment>
-		);
-	};
-	const moduleTabs = tabs.filter(isWebModuleId);
-	const moduleOpen = current !== null && moduleTabs.some(tab => tab === current);
-	return (
-		<SidebarGroup className="shrink-0 py-1">
-			<nav aria-label="Pages">
-				<SidebarMenu className="gap-px">
-					{tabs.includes("inbox") && tabRow("inbox")}
-					<NotificationsRow unread={unreadNotices} active={current === "notifications"} />
-					{tabs.filter(tab => tab !== "inbox" && !isWebModuleId(tab)).map(tabRow)}
-					{moduleTabs.length > 0 && <ModulesRow tabs={moduleTabs} current={current} onTab={onTab} />}
-					{moduleOpen && sub}
-					<SettingsRow route={settingsRoute} active={current === "settings"} />
-					{/* Settings' list, and the list of a page whose tab the user hid in Preferences, which has no row of its own. */}
-					{current !== null && !tabs.some(tab => tab === current) && sub}
-				</SidebarMenu>
-			</nav>
-		</SidebarGroup>
-	);
+
+interface PageIconProps {
+	label: string;
+	icon: IconComponent;
+	shortcut: readonly string[] | undefined;
+	active: boolean;
+	/** What waits on the page, such as `3 unread`, which draws a dot; `null` for nothing. */
+	waits?: string | null;
+	onClick?: () => void;
+	href?: string;
 }
 
-/** The Modules row: hovering or clicking it opens a popover listing the modules' tabs, and it shows as current while a module's page is open. */
-function ModulesRow({ tabs, current, onTab }: { tabs: readonly SidebarTab[]; current: NavRow | null; onTab: (tab: SidebarTab) => void }) {
-	const [open, setOpen] = useState(false);
-	const phone = usePhoneWidth();
-	const active = tabs.find(tab => tab === current);
-	return (
-		<SidebarMenuItem>
-			<Popover open={open} onOpenChange={setOpen} openOnHover delay={0} closeDelay={120}>
-				<PopoverTrigger render={<SidebarMenuButton size="short" icon={IconBlocks} isActive={active !== undefined} aria-label={active ? `Modules, ${TAB_ROWS[active].label} open` : undefined} />}>
-					Modules
-				</PopoverTrigger>
-				<PopoverContent side={phone ? "bottom" : "right"} align="start" aria-label="Modules" className="w-48 p-1 pointer-coarse:w-64">
-					<SidebarMenu className="gap-px">
-						{tabs.map(tab => (
-							<SidebarMenuItem key={tab}>
-								<SidebarMenuButton
-									size="short"
-									icon={TAB_ROWS[tab].icon}
-									isActive={current === tab}
-									onClick={() => {
-										setOpen(false);
-										onTab(tab);
-									}}
-								>
-									{TAB_ROWS[tab].label}
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-						))}
-					</SidebarMenu>
-				</PopoverContent>
-			</Popover>
-		</SidebarMenuItem>
+/** One page's icon, a link when it has an address, with a dot while something on the page waits. */
+function PageIcon({ label, icon: Icon, shortcut, active, waits = null, onClick, href }: PageIconProps) {
+	const says = waits === null ? label : `${label}, ${waits}`;
+	const shared = { "aria-label": says, "aria-current": active ? ("page" as const) : undefined, className: iconClass(active) };
+	const content = (
+		<>
+			<Icon aria-hidden className="size-4" />
+			{waits !== null && <span aria-hidden className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-info pointer-coarse:top-2.5 pointer-coarse:right-2.5" />}
+		</>
 	);
-}
-
-/** The Notifications row, with its unread count after its label. */
-export function NotificationsRow({ unread, active }: { unread: number; active: boolean }) {
 	return (
-		<SidebarMenuItem>
-			<Tooltip content="Notifications" shortcut={shortcutLabels("notifications")} side="right">
-				<SidebarMenuButton size="short" asChild icon={PAGE_ICON.notifications} isActive={active} aria-label={unread > 0 ? `Notifications, ${unread} unread` : undefined}>
-					<a href={hashForNotifications()}>Notifications</a>
-				</SidebarMenuButton>
-			</Tooltip>
-			{unread > 0 && (
-				<SidebarMenuBadge aria-hidden>
-					<CountPill count={unread} />
-				</SidebarMenuBadge>
+		<Tooltip content={says} shortcut={shortcut} side="top" delayDuration={QUICK_TOOLTIP_DELAY}>
+			{href === undefined ? (
+				<button type="button" onClick={onClick} {...shared}>
+					{content}
+				</button>
+			) : (
+				<a href={href} {...shared}>
+					{content}
+				</a>
 			)}
-		</SidebarMenuItem>
+		</Tooltip>
 	);
 }
 
-/** The Settings row, opening `route`'s section. */
-export function SettingsRow({ route, active }: { route: SettingsRoute; active: boolean }) {
+export function SidebarNav({ tabs, current, inboxCount, list, onTab, settingsRoute, unreadNotices }: SidebarNavProps) {
+	const tabIcon = (tab: SidebarTab) => (
+		<PageIcon
+			key={tab}
+			label={TAB_ROWS[tab].label}
+			icon={TAB_ROWS[tab].icon}
+			shortcut={shortcutLabels(tab)}
+			active={current === tab}
+			waits={tab === "inbox" && inboxCount > 0 ? (inboxCount === 1 ? "1 needs you" : `${inboxCount} need you`) : null}
+			onClick={() => onTab(tab)}
+		/>
+	);
+	const moduleTabs = tabs.filter(isWebModuleId);
 	return (
-		<SidebarMenuItem>
-			<Tooltip content="Settings" shortcut={shortcutLabels("settings")} side="right">
-				<SidebarMenuButton size="short" asChild icon={PAGE_ICON.settings} isActive={active}>
-					<a href={hashForPage({ kind: "settings", ...route })}>Settings</a>
-				</SidebarMenuButton>
-			</Tooltip>
-		</SidebarMenuItem>
+		<div className="shrink-0">
+			{list !== null && (
+				<ScrollArea className="border-t border-border" viewportClassName="scroll-fade max-h-[30svh] px-2 py-1">
+					{list}
+				</ScrollArea>
+			)}
+			<nav aria-label="Pages" className="flex flex-wrap items-center justify-between px-2 py-1">
+				{tabs.includes("inbox") && tabIcon("inbox")}
+				<PageIcon
+					label="Notifications"
+					icon={PAGE_ICON.notifications}
+					shortcut={shortcutLabels("notifications")}
+					active={current === "notifications"}
+					waits={unreadNotices > 0 ? `${unreadNotices} unread` : null}
+					href={hashForNotifications()}
+				/>
+				{tabs.filter(tab => tab !== "inbox" && !isWebModuleId(tab)).map(tabIcon)}
+				{moduleTabs.length > 0 && <ModulesIcon tabs={moduleTabs} current={current} onTab={onTab} />}
+				<PageIcon label="Settings" icon={PAGE_ICON.settings} shortcut={shortcutLabels("settings")} active={current === "settings"} href={hashForPage({ kind: "settings", ...settingsRoute })} />
+			</nav>
+		</div>
+	);
+}
+
+/** The Modules icon: hovering or clicking it opens a popover listing the modules' tabs, and it shows as current while a module's page is open. */
+function ModulesIcon({ tabs, current, onTab }: { tabs: readonly SidebarTab[]; current: NavRow | null; onTab: (tab: SidebarTab) => void }) {
+	const [open, setOpen] = useState(false);
+	const active = tabs.find(tab => tab === current);
+	const trigger: ComponentProps<"button"> = { type: "button", "aria-label": active ? `Modules, ${TAB_ROWS[active].label} open` : "Modules", className: iconClass(active !== undefined) };
+	return (
+		<Popover open={open} onOpenChange={setOpen} openOnHover delay={0} closeDelay={120}>
+			<PopoverTrigger render={<button {...trigger} />}>
+				<IconBlocks aria-hidden className="size-4" />
+			</PopoverTrigger>
+			<PopoverContent side="top" align="start" aria-label="Modules" className="w-48 p-1 pointer-coarse:w-64">
+				<SidebarMenu className="gap-px">
+					{tabs.map(tab => (
+						<SidebarMenuItem key={tab}>
+							<SidebarMenuButton
+								size="short"
+								icon={TAB_ROWS[tab].icon}
+								isActive={current === tab}
+								onClick={() => {
+									setOpen(false);
+									onTab(tab);
+								}}
+							>
+								{TAB_ROWS[tab].label}
+							</SidebarMenuButton>
+						</SidebarMenuItem>
+					))}
+				</SidebarMenu>
+			</PopoverContent>
+		</Popover>
 	);
 }

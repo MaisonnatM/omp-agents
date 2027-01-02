@@ -1,6 +1,6 @@
 # Notifications
 
-- The sidebar's **Notifications** row counts the unread notices and opens the Notifications page, `#notifications`, which lists them under **New** and **Earlier**; G then N opens it too.
+- The **Notifications** icon at the sidebar's foot shows a dot while notices are unread, with their number in its tooltip, and opens the Notifications page, `#notifications`, which lists them under **New** and **Earlier**; G then N opens it too.
 - Above the list, the **Unread** and **All** tabs pick which notices show: the page opens on **Unread**, so a notice leaves the list once you read it, and **All** adds the read ones; **Filter** keeps the notices of the sources you check, each with how many of its notices the tab shows, or those received in the last day, 3 days, week, 2 weeks, or month, with a chip per filter under the bar; **Display › Grouping** lists them under **New and earlier**, by **Source**, or with **No grouping**, unread first in each.
   The tab, filters, and grouping stay in this browser.
   The header's search keeps the notices whose headline, text, or source name holds every word you type, **Mark all as read** marks the shown unread ones, and **Clear all** clears the shown ones at once, with **Undo** in a toast.
