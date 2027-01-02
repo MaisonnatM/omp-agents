@@ -13,6 +13,7 @@ The tab lists each paired phone with when it last connected.
 **Remove** signs that phone out at once: its open pages disconnect, and it cannot get back in until you pair it again.
 
 On a phone each page fills the screen under one bar, whose left button opens the sidebar.
+While the sidebar is open, a notice sits above its page icons instead of over them.
 The open sidebar holds Back and Forward, and a swipe to the left, or a tap beside it, closes it.
 A past session has **Resume** at the bottom of the screen.
 

@@ -24,7 +24,7 @@ export interface DashboardState extends PaneNavigation {
 	connected: boolean;
 	/** This computer's live sessions; a paired machine's are in {@link remoteHosts}, so the Board, alerts, and mentions never see them. */
 	hosts: RosterHost[];
-	/** The paired machines' live sessions, which the roster's machine folders and the Inbox list and a pane opens through this computer. */
+	/** The paired machines' live sessions, which the roster and the Inbox list and a pane opens through this computer. */
 	remoteHosts: RosterHost[];
 	rosterError: string | null;
 	/** Sessions without a live host, newest first. */

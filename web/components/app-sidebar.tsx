@@ -1,10 +1,11 @@
 import { IconMagnifyingGlass } from "central-icons";
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useLayoutEffect } from "react";
 import type { Project } from "../../src/shared/projects";
 import type { View } from "../../src/shared/sessions";
 import { Button } from "@/components/ui/button";
 import { SidebarContent } from "@/components/ui/sidebar";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
+import { useRegionHeight } from "@/hooks/use-region-height";
 import { activityControl } from "../activity";
 import type { DashboardState } from "../dashboard-state";
 import type { Page, SettingsRoute, SidebarTab } from "../routing";
@@ -67,6 +68,11 @@ export const AppSidebar = memo(function AppSidebar({
 	onSearch,
 }: AppSidebarProps) {
 	const { connected } = useDashboardStatus();
+	const [footRef, footHeight] = useRegionHeight();
+	// The toasts sit outside the sidebar's tree, and on a phone show above its foot.
+	useLayoutEffect(() => {
+		document.documentElement.style.setProperty("--sidebar-foot-height", `${footHeight ?? 0}px`);
+	}, [footHeight]);
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<div className="flex h-(--window-header-height) shrink-0 items-center justify-end pr-2 select-none [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
@@ -84,12 +90,14 @@ export const AppSidebar = memo(function AppSidebar({
 				</Tooltip>
 			</div>
 			{!connected && <p className="mx-3 mb-1 rounded-md bg-destructive/10 px-3 py-1.5 text-xs text-destructive-foreground">Lost the dashboard server. Retrying…</p>}
-			<SidebarSearchLine workspaces={workspaces} hosts={visible.hosts} onPick={onPickWorkspace} query={query} onQuery={setQuery} />
+			<SidebarSearchLine workspaces={workspaces} hosts={visible.hosts} machines={machines} onPick={onPickWorkspace} query={query} onQuery={setQuery} />
 			<SidebarContent>
 				<Roster sections={sections} projects={projects} machines={machines} query={query} open={page ? NO_VIEWS : panes} projectOpen={page?.kind === "projects" ? page : null} />
 			</SidebarContent>
-			<SidebarNav tabs={tabs} current={row} inboxCount={inboxCount} list={list} onTab={onTab} settingsRoute={settings} unreadNotices={unreadNotices} />
-			<SidebarUsage usage={usage} />
+			<div ref={footRef} className="shrink-0">
+				<SidebarNav tabs={tabs} current={row} inboxCount={inboxCount} list={list} onTab={onTab} settingsRoute={settings} unreadNotices={unreadNotices} />
+				<SidebarUsage usage={usage} />
+			</div>
 		</div>
 	);
 });

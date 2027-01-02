@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { groupAttention, ROLLUP_LABELS } from "../attention";
 import { ALL_WORKSPACES, sessionsWaiting } from "../labels";
 import { useModulesOff } from "../modules-off";
-import { workspaceOf } from "../sessions";
+import { type MachineGroup, remoteInWorkspace, workspaceOf } from "../sessions";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { CommandPicker, type PickerItem } from "./command-picker";
 import { CountPill } from "./count-pill";
@@ -25,6 +25,8 @@ interface WorkspaceFilterProps {
 	workspaces: Workspace[];
 	/** Every visible live session, whatever the picked workspace: the picker counts the ones waiting on you in each workspace. */
 	hosts: RosterHost[];
+	/** The paired machines, whose sessions count in the workspace of the same name, as the roster lists them. */
+	machines: readonly MachineGroup[];
 	onPick: (cwd: string | null) => void;
 }
 
@@ -32,7 +34,7 @@ interface WorkspaceFilterProps {
  * The filter button: scopes the roster to one workspace's sessions, or to all of them, and holds the picked one's
  * actions. A dot says sessions wait on you in the other workspaces, which the scoped roster hides.
  */
-function WorkspaceFilter({ workspaces, hosts, onPick }: WorkspaceFilterProps) {
+function WorkspaceFilter({ workspaces, hosts, machines, onPick }: WorkspaceFilterProps) {
 	const [open, setOpen] = useState(false);
 	const { changeModule, workspaceSettings } = useDashboardActions();
 	const { connected, scope: { workspace: current } } = useDashboardStatus();
@@ -40,8 +42,15 @@ function WorkspaceFilter({ workspaces, hosts, onPick }: WorkspaceFilterProps) {
 	useShortcuts({ workspace: () => setOpen(shown => !shown) });
 	const selected = workspaces.find(workspace => workspace.cwd === current);
 	const label = selected ? workspaceName(selected.cwdDisplay) : ALL_WORKSPACES;
-	const attention = useMemo(() => new Map([...Map.groupBy(hosts, host => workspaceOf(host).cwd)].map(([cwd, group]) => [cwd, groupAttention(group)])), [hosts]);
-	const elsewhere = current === null ? 0 : [...attention].reduce((sum, [cwd, { waiting }]) => (cwd === current ? sum : sum + waiting), 0);
+	const { attention, total } = useMemo(() => {
+		const own = Map.groupBy(hosts, host => workspaceOf(host).cwd);
+		const remote = machines.flatMap(machine => machine.hosts);
+		return {
+			attention: new Map(workspaces.map(workspace => [workspace.cwd, groupAttention([...(own.get(workspace.cwd) ?? []), ...remoteInWorkspace(remote, workspace)])])),
+			total: groupAttention([...hosts, ...remote]).waiting,
+		};
+	}, [hosts, machines, workspaces]);
+	const elsewhere = current === null ? 0 : total - (attention.get(current)?.waiting ?? 0);
 	const pick = (cwd: string | null): void => {
 		if (cwd !== current) onPick(cwd);
 	};

@@ -1,6 +1,6 @@
 # Inbox
 
-- The **Inbox** tab of the left sidebar opens the Inbox page, at `#inbox`, with a count of what waits on you.
+- The **Inbox** icon at the sidebar's foot opens the Inbox page, at `#inbox`; a dot on it says something waits on you, and its tooltip says how many.
 - It lists the sessions that ask you something, those waiting for your next message, those whose last turn finished, read or not, the pull requests where it is your move, and the programs outside the dashboard, such as a script in another terminal or CI on this computer, that report they are blocked, failed, or done, as [Terminal](terminal.md) says how.
   A finished session stays until you mark it **Done** here or it starts working again, even when you already read it in its pane.
   Questions come first, then pull requests in the order of their move (**Review**, **Merge**, **Fix CI**, **Rebase**, **Reply**), then sessions waiting for you, then finished turns and programs; a blocked or failed program comes right after the questions, and the newest comes first within each.

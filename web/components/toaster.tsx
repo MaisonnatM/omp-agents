@@ -95,7 +95,7 @@ const stackRoom = (height: number | null): string => (height ? `${height + 8}px`
  * the next one waits under it. It sits below the page's header, so it never covers the page's title. Every toast
  * gets a round close button on its corner, shown on hover or focus; on a touch screen it always shows, at the toast's left end. What
  * {@link UnderToasts} draws sits in the bottom-right corner; on a narrow screen it sits at the top, below a toast that is there too, measuring it. On a
- * touch screen the toast sits at the bottom, off the page's first rows and above a past session's Resume, except over a session with a message box, where it stays at the top. While a
+ * touch screen the toast sits at the bottom, off the page's first rows and above a past session's Resume, except over a session with a message box, where it stays at the top, and while the sidebar is open over the page it sits above the sidebar's foot. While a
  * modal dialog is open the toasts hide, since UI SDK keeps them above every popup and they would cover its top. While
  * the Browser's Studio is open they sit over its stage, below its header and the stage's own bar of buttons.
  */
@@ -110,7 +110,7 @@ export function Toaster() {
 				side="top"
 				align="center"
 				maxVisible={1}
-				className="top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)] left-1/2 w-104 max-w-[calc(100vw-2rem)] -translate-x-1/2 *:flex *:flex-col *:gap-2 max-phone:max-w-[calc(100vw-1rem)] pointer-coarse:top-auto pointer-coarse:bottom-[calc(env(safe-area-inset-bottom)+5rem)] phone:[body:has(main_[contenteditable=true])_&]:top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)] phone:[body:has(main_[contenteditable=true])_&]:bottom-auto handheld:[body:has(#sessions-sidebar[inert]):has(main_[contenteditable=true])_&]:top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)] handheld:[body:has(#sessions-sidebar[inert]):has(main_[contenteditable=true])_&]:bottom-auto [body:has([data-studio])_&]:top-[calc(var(--title-bar-height)+5.75rem)] [body:has([data-studio])_&]:bottom-auto [body:has([role=dialog][aria-modal=true])_&]:invisible"
+				className="top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)] left-1/2 w-104 max-w-[calc(100vw-2rem)] -translate-x-1/2 *:flex *:flex-col *:gap-2 max-phone:max-w-[calc(100vw-1rem)] pointer-coarse:top-auto pointer-coarse:bottom-[calc(env(safe-area-inset-bottom)+5rem)] phone:[body:has(main_[contenteditable=true])_&]:top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)] phone:[body:has(main_[contenteditable=true])_&]:bottom-auto handheld:[body:has(#sessions-sidebar[inert]):has(main_[contenteditable=true])_&]:top-[calc(env(safe-area-inset-top)+var(--page-top)+var(--page-header-height)+0.5rem)] handheld:[body:has(#sessions-sidebar[inert]):has(main_[contenteditable=true])_&]:bottom-auto handheld:[body:has(#sessions-sidebar:not([inert]))_&]:bottom-[calc(env(safe-area-inset-bottom)+var(--sidebar-foot-height,0px)+0.5rem)] [body:has([data-studio])_&]:top-[calc(var(--title-bar-height)+5.75rem)] [body:has([data-studio])_&]:bottom-auto [body:has([role=dialog][aria-modal=true])_&]:invisible"
 			>
 				{toast => <ToastCard toast={toast} />}
 			</ToastRegion>

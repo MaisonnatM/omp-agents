@@ -41,7 +41,7 @@
   A session that runs on a computer added in **Settings › Machines** gets the message there; while that computer is offline, the agent says so instead. A past session there cannot be re-opened from here.
 - A session the dashboard started can propose new sessions that run alongside it, such as one per plan step no other step waits on.
   Its `start_sessions` tool shows a **Start N sessions?** card listing each one's title, folder, branch, and first prompt line; only the ones you tick start, and the session gets their links so it can wait on them.
-  It can propose one on a computer added in **Settings › Machines**, such as "create a session that does this on Windows": the card's row starts with **On** and that computer's name, and the new session shows in that computer's sidebar folder.
+  It can propose one on a computer added in **Settings › Machines**, such as "create a session that does this on Windows": the card's row starts with **On** and that computer's name, and the new session shows in the sidebar with that computer's name.
   It starts in one of that computer's own workspaces. While the computer is offline no card shows, and the agent says so. The agent can message that session, but cannot wait for it to finish.
 - An agent can link another session in its reply; a click opens that session in the dashboard instead of a new tab.
 - The draft's composer has the model menu at its bottom left, as a running session's does, without its Fast row.
